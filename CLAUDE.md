@@ -1,6 +1,6 @@
 # Typeshelf
 
-Native SwiftUI macOS app (macOS 14+) for browsing, previewing, installing and removing fonts from Google Fonts and Dafont. Swift Package Manager only. No Xcode project and no third-party dependencies.
+Native SwiftUI macOS app (macOS 14+) for browsing, previewing, installing and removing fonts from Google Fonts, Dafont and Fontshare. Swift Package Manager only. No Xcode project and no third-party dependencies.
 
 ## Build & run
 
@@ -15,8 +15,8 @@ Quit the running app (`pkill -x Typeshelf`) before installing over it. There is 
 ## Layout
 
 - `TypeshelfApp.swift`: single `Window` scene, `Settings` scene, and the AppDelegate. The app quits when its last window closes. It is not a menu-bar app.
-- `AppModel.swift`: `AppModel` (sidebar section, selection, preview text and size persisted to UserDefaults), `GoogleBrowser` (whole catalog in memory, filtered and sorted locally), `DafontBrowser` (paged listings, infinite scroll, a `generation` counter to drop stale page loads).
-- `Services/GoogleFonts.swift`, `Services/Dafont.swift`: networking and parsing for each source.
+- `AppModel.swift`: `AppModel` (sidebar section, selection, preview text and size persisted to UserDefaults), `GoogleBrowser` and `FontshareBrowser` (whole catalog in memory, filtered and sorted locally), `DafontBrowser` (paged listings, infinite scroll, a `generation` counter to drop stale page loads).
+- `Services/GoogleFonts.swift`, `Services/Dafont.swift`, `Services/Fontshare.swift`: networking and parsing for each source.
 - `Services/FontLibrary.swift`: installs, removes and keeps the manifest. It also scans `~/Library/Fonts`.
 - `Services/FontLoader.swift`: CoreText descriptor helpers, `FontFace`, and `PreviewCache` (in-memory cache that also de-duplicates in-flight requests).
 - `Views/`: one file per area (browse lists, previews and the install button, detail panes, installed list, settings).
@@ -25,10 +25,10 @@ Quit the running app (`pkill -x Typeshelf`) before installing over it. There is 
 
 - **Installing means copying files into `~/Library/Fonts`.** That keeps fonts active without the app running, which is a core requirement. Do not switch to `CTFontManagerRegisterFontURLs(.persistent)` or anything that depends on the app. The extra `.session` registration only activates fonts right away.
 - **Removing moves files to the Trash** (`FileManager.trashItem`). It never deletes them outright.
-- **Manifest** at `~/Library/Application Support/Typeshelf/installed.json` maps `FontItem.id` (`google:<family>` / `dafont:<key>`) to the file paths that were installed. Fonts in `~/Library/Fonts` that aren't in the manifest show up as source `.other`.
+- **Manifest** at `~/Library/Application Support/Typeshelf/installed.json` maps `FontItem.id` (`google:<family>` / `dafont:<key>` / `fontshare:<slug>`) to the file paths that were installed. Fonts in `~/Library/Fonts` that aren't in the manifest show up as source `.other`.
 - **Family names are normalized** (trimmed, case-insensitive) when grouping installed fonts, because real fonts have stray trailing spaces. Use `InstalledFamily.matches(_:)` when comparing names.
 - **Dark mode is the default** (`@AppStorage("appearance")`, applied with `NSApp.appearance`). Any new UI must look right in both themes.
-- **Previews never install anything.** Dafont detail previews download the zip into `~/Library/Caches/Typeshelf/dafont/<key>/` and load the fonts from there with CoreText.
+- **Previews never install anything.** Dafont detail previews download the zip into `~/Library/Caches/Typeshelf/dafont/<key>/` and load the fonts from there with CoreText. Fontshare previews download single styles into `~/Library/Caches/Typeshelf/fontshare/<slug>/styles/`.
 
 ## External endpoints (unofficial; most likely to break)
 
@@ -47,6 +47,13 @@ Quit the running app (`pkill -x Typeshelf`) before installing over it. There is 
   - The images are black on white. They're converted to template images (invert, then `CIMaskToAlpha`) so they take the current text color.
 - Downloads come from `dl.dafont.com/dl/?f=<key>`. Zips are unpacked with `/usr/bin/ditto`. `__MACOSX` folders and `._` files are skipped, and when a font has both OTF and TTF with the same name, the OTF is kept.
 - Category IDs are hardcoded in `Dafont.groups`. They were checked against `theme.php?cat=` page titles.
+
+**Fontshare** (no API key; ~100 families):
+- `api.fontshare.com/v2/fonts?offset=&limit=` is the catalog JSON (`fonts`, `has_more`, `count_total`). It's paged with `offset`/`limit`, cached on disk for 3 days as `fontshare-catalog.json` (the decoded `Fontshare.Family` subset, not the raw response) and used as a fallback when offline. `views`/`views_recent` become popularity/trending ranks; `license_type` is `itf_ffl` (ITF Free Font License) or `sil_ofl`.
+- Each style's `file` is a protocol-relative CDN path with no extension (the bare path 404s). Append `.woff2`, `.woff` or `.ttf`.
+  - **Previews use `.woff`.** The `.ttf` and `.woff2` conversions have broken name tables (PostScript and full name are literally `false`, sometimes the family too). `.woff` keeps the real names and CoreText loads it.
+  - `api.fontshare.com/v2/css?f[]=<slug>@<weights>` also exists but isn't needed, because the catalog already lists the files. There's no `text=` subsetting.
+- `api.fontshare.com/v2/fonts/download/<slug>` redirects to `…/<slug>/zip`, a zip laid out as `<Name>_Complete/Fonts/{OTF,TTF,WEB}/` plus `License/`. `Fontshare.installableFiles` skips `WEB` and installs the static files (OTF over TTF). It uses the variable TTFs only when there are no statics, because they register as a separate "<Name> Variable" family. The `preferStatic` setting only applies to Google Fonts.
 
 ## Conventions
 

@@ -1,7 +1,7 @@
 # Typeshelf
 
 A small native macOS app for browsing, previewing, installing and removing fonts from
-**Google Fonts** and **Dafont**.
+**Google Fonts**, **Dafont** and **Fontshare**.
 
 - Live previews with your own text and size. Nothing is installed until you click Install.
 - Fonts go into `~/Library/Fonts`, so they stay active after you quit the app (and after a restart).
@@ -21,5 +21,6 @@ Requires macOS 14+ and the Xcode command-line tools. No third-party dependencies
 ## Notes
 
 - Google Fonts installs variable font files when they're available. Turn on "Install static files" in Settings if an app only shows the Regular style.
+- Fontshare (by Indian Type Foundry) fonts are under the ITF Free Font License (free for personal and commercial use) or the SIL Open Font License. The detail pane links to the license. Fontshare installs the static font files.
 - Many Dafont fonts are free for personal use only. The license and any notes bundled with the font appear in the detail pane.
 - Cached previews live in `~/Library/Caches/Typeshelf`. You can clear them from Settings.
