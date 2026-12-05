@@ -108,3 +108,78 @@ import Testing
         #expect(Fontshare.installableFiles(["F/WEB/X-Regular.ttf"]) == ["F/WEB/X-Regular.ttf"])
     }
 }
+
+@Suite struct FontshareTraitsTests {
+    func style(_ weight: Int, italic: Bool = false, variable: Bool = false) -> FontshareStyle {
+        FontshareStyle(id: "\(weight)\(italic)\(variable)", name: "", weight: weight, italic: italic,
+                       variable: variable, isDefault: false, file: "//cdn/x")
+    }
+
+    @Test func mapsCategoriesToKinds() {
+        func kinds(_ c: [String]) -> Set<FontKind> {
+            FontTraits.fontshare(name: "X", categories: c, styles: [], tags: []).kinds
+        }
+        #expect(kinds(["Sans", "Display"]) == [.sans, .display])
+        #expect(kinds(["Slab"]) == [.slab, .serif])
+        #expect(kinds(["Script"]) == [.handwriting])
+        #expect(kinds(["Handwritten"]) == [.handwriting])
+        #expect(kinds(["Serif", "Blackletter"]) == [.serif, .display])
+        #expect(kinds([""]) == [])
+    }
+
+    @Test func monospaceComesFromTagsOrName() {
+        #expect(FontTraits.fontshare(name: "RX100", categories: ["Sans"], styles: [], tags: ["Monospaced"]).kinds.contains(.monospace))
+        #expect(FontTraits.fontshare(name: "Azeret Mono", categories: ["Sans"], styles: [], tags: []).kinds.contains(.monospace))
+        // "Code" alone is too vague (Fontshare tags proportional fonts with it too), and "Monolith" isn't "Mono".
+        #expect(!FontTraits.fontshare(name: "Recia", categories: ["Serif"], styles: [], tags: ["Code"]).kinds.contains(.monospace))
+        #expect(!FontTraits.fontshare(name: "Monolith", categories: ["Display"], styles: [], tags: []).kinds.contains(.monospace))
+    }
+
+    @Test func stylesGiveWeightsItalicsAndVariable() {
+        let t = FontTraits.fontshare(name: "Satoshi", categories: ["Sans"],
+                                     styles: [style(300), style(900, italic: true), style(300, variable: true)], tags: [])
+        #expect(t.minWeight == 300 && t.maxWeight == 900)
+        #expect(t.hasItalic && t.isVariable)
+        #expect(!t.canBeCondensed && !t.canBeExpanded)
+        #expect(FontTraits.fontshare(name: "X", categories: [], styles: [], tags: ["Tight"]).canBeCondensed)
+        #expect(FontTraits.fontshare(name: "Clash Grotesk Wide", categories: [], styles: [], tags: []).canBeExpanded)
+    }
+
+    @Test func catalogItemsGetTraits() throws {
+        let items = Fontshare.items(from: try Fontshare.decodePage(Data(FontshareTests.page.utf8)).fonts)
+        let satoshi = try #require(items.first)
+        #expect(satoshi.traits.kinds == [.sans])
+        #expect(satoshi.traits.maxWeight == 700 && satoshi.traits.hasItalic && satoshi.traits.isVariable)
+        #expect(items[1].traits.kinds == [.display])
+    }
+}
+
+@Suite @MainActor struct FontshareBrowserTests {
+    func makeBrowser() throws -> FontshareBrowser {
+        let b = FontshareBrowser()
+        b.setCatalog(Fontshare.items(from: try Fontshare.decodePage(Data(FontshareTests.page.utf8)).fonts))
+        return b
+    }
+
+    @Test func filtersByKindAndStyle() throws {
+        let b = try makeBrowser()
+        #expect(b.results.count == 2)
+        b.filter.kinds = [.display]
+        #expect(b.results.map(\.name) == ["Kihim"])
+        b.filter = FontFilter(italics: true)
+        #expect(b.results.map(\.name) == ["Satoshi"])
+    }
+
+    @Test func applyingAPlanSetsFilterQueryAndSort() throws {
+        let b = try makeBrowser()
+        var plan = SearchPlan()
+        plan.filter.kinds = [.sans]
+        plan.nameQuery = "sat"
+        plan.sort = .name
+        b.apply(plan)
+        #expect(b.filter.kinds == [.sans])
+        #expect(b.query == "sat" && b.sort == .name)
+        #expect(b.interpretation == plan)
+        #expect(b.results.map(\.name) == ["Satoshi"])
+    }
+}

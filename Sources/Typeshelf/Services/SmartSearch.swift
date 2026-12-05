@@ -33,7 +33,7 @@ enum SmartSearch {
     }
 
     /// Turns a description into a search plan. Never throws: model errors fall back to keyword matching.
-    /// `catalog` (the Google catalog, if loaded) is used to relax filters that would match nothing.
+    /// `catalog` (the Google or Fontshare catalog, if loaded) is used to relax filters that would match nothing.
     static func plan(for text: String, catalog: [FontItem]) async -> SearchPlan {
         var plan: SearchPlan
         #if canImport(FoundationModels)
@@ -68,6 +68,15 @@ enum SmartSearch {
 }
 
 extension GoogleBrowser {
+    func apply(_ plan: SearchPlan) {
+        filter = plan.filter
+        query = plan.nameQuery
+        if let sort = plan.sort { self.sort = sort }
+        interpretation = plan
+    }
+}
+
+extension FontshareBrowser {
     func apply(_ plan: SearchPlan) {
         filter = plan.filter
         query = plan.nameQuery
