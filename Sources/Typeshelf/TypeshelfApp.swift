@@ -44,7 +44,8 @@ struct TypeshelfApp: App {
             CommandMenu("Fonts") {
                 Button("Browse Google Fonts") { model.section = .google }.keyboardShortcut("1")
                 Button("Browse Dafont") { model.section = .dafont }.keyboardShortcut("2")
-                Button("Installed Fonts") { model.section = .installed }.keyboardShortcut("3")
+                Button("Browse Fontshare") { model.section = .fontshare }.keyboardShortcut("3")
+                Button("Installed Fonts") { model.section = .installed }.keyboardShortcut("4")
                 Divider()
                 Button("Open Fonts Folder") { NSWorkspace.shared.open(Paths.fonts) }
             }

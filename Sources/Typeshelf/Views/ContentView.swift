@@ -14,6 +14,7 @@ struct ContentView: View {
                 switch model.section ?? .google {
                 case .google: GoogleBrowseView()
                 case .dafont: DafontBrowseView()
+                case .fontshare: FontshareBrowseView()
                 case .installed: InstalledView()
                 }
             }
@@ -41,6 +42,7 @@ struct Sidebar: View {
             Section("Browse") {
                 Label("Google Fonts", systemImage: "globe").tag(SidebarSection.google)
                 Label("Dafont", systemImage: "paintbrush.pointed").tag(SidebarSection.dafont)
+                Label("Fontshare", systemImage: "square.stack.3d.up").tag(SidebarSection.fontshare)
             }
             Section("Library") {
                 Label("Installed", systemImage: "internaldrive")
@@ -127,6 +129,7 @@ struct SourceBadge: View {
         switch source {
         case .google: .blue
         case .dafont: .orange
+        case .fontshare: .purple
         case .other: .gray
         }
     }
@@ -147,7 +150,8 @@ struct LicenseBadge: View {
 
     private var color: Color {
         let l = license.lowercased()
-        if l.contains("100%") || l.contains("public domain") || l.contains("ofl") || l.contains("open source") { return .green }
+        if l.contains("100%") || l.contains("public domain") || l.contains("ofl") || l.contains("open source")
+            || l.contains("open font license") || l.contains("free font license") { return .green }
         if l.contains("personal") || l.contains("demo") || l.contains("shareware") { return .orange }
         return .secondary
     }

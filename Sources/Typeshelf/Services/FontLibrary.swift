@@ -56,7 +56,8 @@ final class FontLibrary {
     func state(of item: FontItem) -> ItemState {
         if busy.contains(item.id) { return .working }
         if records[item.id] != nil { return .installed }
-        if item.source == .google, systemFamilies.contains(item.name.lowercased()) { return .onSystem }
+        if item.source == .google || item.source == .fontshare,
+           systemFamilies.contains(item.name.lowercased()) { return .onSystem }
         return .notInstalled
     }
 
@@ -85,6 +86,8 @@ final class FontLibrary {
                 sources = try await GoogleFonts.download(family: item.key, preferStatic: preferStatic, into: staging)
             case .dafont:
                 sources = try await Dafont.fetchPackage(key: item.key).fontFiles
+            case .fontshare:
+                sources = try await Fontshare.download(slug: item.key, into: staging)
             case .other:
                 sources = []
             }

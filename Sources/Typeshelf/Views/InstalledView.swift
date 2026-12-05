@@ -37,7 +37,7 @@ struct InstalledView: View {
                     ContentUnavailableView.search(text: query)
                 } else {
                     ContentUnavailableView("No Fonts Here", systemImage: "textformat",
-                                           description: Text("Fonts you install from Google Fonts or Dafont show up here."))
+                                           description: Text("Fonts you install from Google Fonts, Dafont or Fontshare show up here."))
                 }
             }
         }

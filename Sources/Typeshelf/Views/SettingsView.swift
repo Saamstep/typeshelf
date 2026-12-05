@@ -46,6 +46,7 @@ struct SettingsView: View {
     private func clearCache() {
         HTTP.session.configuration.urlCache?.removeAllCachedResponses()
         try? FileManager.default.removeItem(at: Paths.caches.appendingPathComponent("dafont"))
+        try? FileManager.default.removeItem(at: Paths.caches.appendingPathComponent("fontshare"))
         cacheSize = Self.formattedCacheSize()
     }
 

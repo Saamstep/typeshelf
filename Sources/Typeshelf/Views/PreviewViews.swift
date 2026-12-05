@@ -11,6 +11,7 @@ struct FontPreview: View {
         switch item.source {
         case .google: GoogleLivePreview(item: item, text: text, size: size)
         case .dafont: DafontImagePreview(item: item, text: text, size: size)
+        case .fontshare: FontshareLivePreview(item: item, text: text, size: size)
         case .other: Text(text).font(.system(size: size))
         }
     }
