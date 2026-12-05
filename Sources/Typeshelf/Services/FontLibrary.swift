@@ -38,9 +38,14 @@ final class FontLibrary {
     private(set) var scanning = false
     var lastError: String?
 
-    private let manifestURL = Paths.support.appendingPathComponent("installed.json")
+    private let manifestURL: URL
+    private let fontsDirectory: URL
 
-    init() {
+    /// The defaults are the real locations; tests pass temporary ones.
+    init(manifestURL: URL = Paths.support.appendingPathComponent("installed.json"),
+         fontsDirectory: URL = Paths.fonts) {
+        self.manifestURL = manifestURL
+        self.fontsDirectory = fontsDirectory
         if let data = try? Data(contentsOf: manifestURL),
            let list = try? JSONDecoder().decode([Record].self, from: data) {
             records = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -77,7 +82,7 @@ final class FontLibrary {
         let staging = Paths.caches.appendingPathComponent("staging-\(UUID().uuidString)", isDirectory: true)
         do {
             try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-            try fm.createDirectory(at: Paths.fonts, withIntermediateDirectories: true)
+            try fm.createDirectory(at: fontsDirectory, withIntermediateDirectories: true)
             defer { try? fm.removeItem(at: staging) }
 
             let sources: [URL]
@@ -116,12 +121,12 @@ final class FontLibrary {
 
     private func uniqueDestination(for filename: String, replacing ours: Set<String>) -> URL {
         let fm = FileManager.default
-        var dest = Paths.fonts.appendingPathComponent(filename)
+        var dest = fontsDirectory.appendingPathComponent(filename)
         let stem = (filename as NSString).deletingPathExtension
         let ext = (filename as NSString).pathExtension
         var n = 2
         while fm.fileExists(atPath: dest.path), !ours.contains(dest.path) {
-            dest = Paths.fonts.appendingPathComponent("\(stem) \(n).\(ext)")
+            dest = fontsDirectory.appendingPathComponent("\(stem) \(n).\(ext)")
             n += 1
         }
         return dest
@@ -165,15 +170,18 @@ final class FontLibrary {
         let owners: [String: Record] = records.values.reduce(into: [:]) { acc, rec in
             for f in rec.files { acc[f] = rec }
         }
-        let result = await Task.detached(priority: .userInitiated) { Self.scan(owners: owners) }.value
+        let dir = fontsDirectory
+        let result = await Task.detached(priority: .userInitiated) { Self.scan(dir, owners: owners) }.value
         installed = result
         scanning = false
         refreshSystemFamilies()
     }
 
-    nonisolated private static func scan(owners: [String: Record]) -> [InstalledFamily] {
+    /// Groups the font files in `directory` into families (by normalized family name), tagging each
+    /// with the source recorded in `owners` (file path → manifest record), or `.other`.
+    nonisolated static func scan(_ directory: URL, owners: [String: Record]) -> [InstalledFamily] {
         let fm = FileManager.default
-        guard let e = fm.enumerator(at: Paths.fonts, includingPropertiesForKeys: [.isRegularFileKey],
+        guard let e = fm.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey],
                                     options: [.skipsHiddenFiles]) else { return [] }
         struct Acc { var name = ""; var files: [URL] = []; var styles: [String] = []; var source: FontSource = .other; var date: Date? }
         var families: [String: Acc] = [:]
