@@ -1,4 +1,8 @@
-# Typeshelf
+<p align="center">
+  <img src="docs/logo.png" alt="Typeshelf app icon" width="128" height="128">
+</p>
+
+<h1 align="center">Typeshelf</h1>
 
 A small native macOS app for browsing, previewing, installing and removing fonts from
 **Google Fonts** and **Dafont**.
