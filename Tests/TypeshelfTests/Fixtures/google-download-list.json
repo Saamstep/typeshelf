@@ -1,0 +1,14 @@
+)]}'
+{
+  "manifest": {
+    "files": [{"filename": "OFL.txt", "contents": "..."}],
+    "fileRefs": [
+      {"filename": "Inter-VariableFont_opsz,wght.ttf", "url": "https://fonts.gstatic.com/s/a/Inter-Variable.ttf"},
+      {"filename": "Inter-Italic-VariableFont_opsz,wght.ttf", "url": "https://fonts.gstatic.com/s/a/Inter-Italic-Variable.ttf"},
+      {"filename": "static/Inter_18pt-Regular.ttf", "url": "https://fonts.gstatic.com/s/a/Inter-Regular.ttf"},
+      {"filename": "static/Inter_18pt-Bold.ttf", "url": "https://fonts.gstatic.com/s/a/Inter-Bold.ttf"},
+      {"filename": "README.txt", "url": "https://fonts.gstatic.com/s/a/README.txt"},
+      {"filename": "static/preview.png", "url": "https://fonts.gstatic.com/s/a/preview.png"}
+    ]
+  }
+}
