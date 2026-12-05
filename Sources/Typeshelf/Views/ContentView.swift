@@ -24,6 +24,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 360, ideal: 460)
         }
         .task { await model.library.rescan() }
+        .backupPresenter()
         .alert("Something went wrong",
                isPresented: Binding(get: { library.lastError != nil }, set: { if !$0 { library.lastError = nil } })) {
             Button("OK") { library.lastError = nil }

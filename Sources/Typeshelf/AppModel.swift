@@ -41,6 +41,7 @@ final class AppModel {
     let google = GoogleBrowser()
     let dafont = DafontBrowser()
     let fontshare = FontshareBrowser()
+    let backup = BackupModel()
 
     func text(for item: FontItem) -> String {
         let t = previewText.trimmingCharacters(in: .whitespacesAndNewlines)
