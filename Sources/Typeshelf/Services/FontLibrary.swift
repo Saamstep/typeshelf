@@ -1,0 +1,217 @@
+import AppKit
+import CoreText
+import Foundation
+import Observation
+
+/// A family found in ~/Library/Fonts.
+struct InstalledFamily: Identifiable, Hashable {
+    let family: String
+
+    /// Font family names in the wild vary in case and stray whitespace; compare them normalized.
+    func matches(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(family) == .orderedSame
+    }
+    let files: [URL]
+    let styles: [String]
+    let source: FontSource
+    let installedAt: Date?
+    var id: String { family }
+}
+
+/// Installs fonts into ~/Library/Fonts (so they stay active without this app running),
+/// remembers which ones it installed, and removes them.
+@MainActor
+@Observable
+final class FontLibrary {
+    struct Record: Codable, Identifiable {
+        let id: String          // FontItem.id
+        let name: String
+        let source: FontSource
+        var files: [String]     // absolute paths
+        let installedAt: Date
+    }
+
+    private(set) var records: [String: Record] = [:]
+    private(set) var installed: [InstalledFamily] = []
+    private(set) var systemFamilies: Set<String> = []
+    private(set) var busy: Set<String> = []
+    private(set) var scanning = false
+    var lastError: String?
+
+    private let manifestURL = Paths.support.appendingPathComponent("installed.json")
+
+    init() {
+        if let data = try? Data(contentsOf: manifestURL),
+           let list = try? JSONDecoder().decode([Record].self, from: data) {
+            records = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        }
+        pruneMissingFiles()
+        refreshSystemFamilies()
+    }
+
+    // MARK: State
+
+    enum ItemState { case notInstalled, working, installed, onSystem }
+
+    func state(of item: FontItem) -> ItemState {
+        if busy.contains(item.id) { return .working }
+        if records[item.id] != nil { return .installed }
+        if item.source == .google, systemFamilies.contains(item.name.lowercased()) { return .onSystem }
+        return .notInstalled
+    }
+
+    var installedCount: Int { installed.count }
+
+    func refreshSystemFamilies() {
+        systemFamilies = Set(NSFontManager.shared.availableFontFamilies.map { $0.lowercased() })
+    }
+
+    // MARK: Install
+
+    func install(_ item: FontItem, preferStatic: Bool) async {
+        guard !busy.contains(item.id) else { return }
+        busy.insert(item.id)
+        defer { busy.remove(item.id) }
+        let fm = FileManager.default
+        let staging = Paths.caches.appendingPathComponent("staging-\(UUID().uuidString)", isDirectory: true)
+        do {
+            try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+            try fm.createDirectory(at: Paths.fonts, withIntermediateDirectories: true)
+            defer { try? fm.removeItem(at: staging) }
+
+            let sources: [URL]
+            switch item.source {
+            case .google:
+                sources = try await GoogleFonts.download(family: item.key, preferStatic: preferStatic, into: staging)
+            case .dafont:
+                sources = try await Dafont.fetchPackage(key: item.key).fontFiles
+            case .other:
+                sources = []
+            }
+
+            let previous = Set(records[item.id]?.files ?? [])
+            var placed: [String] = []
+            for src in sources {
+                let dest = uniqueDestination(for: src.lastPathComponent, replacing: previous)
+                if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+                try fm.copyItem(at: src, to: dest)
+                placed.append(dest.path)
+            }
+            // Remove leftovers from an older install of the same family.
+            for old in previous where !placed.contains(old) { try? fm.removeItem(atPath: old) }
+
+            records[item.id] = Record(id: item.id, name: item.name, source: item.source, files: placed, installedAt: Date())
+            save()
+            // Activate immediately for apps that are already running; the files in ~/Library/Fonts
+            // are picked up automatically on every login regardless.
+            CTFontManagerRegisterFontURLs(placed.map { URL(fileURLWithPath: $0) } as CFArray, .session, true, nil)
+            await rescan()
+        } catch {
+            lastError = "Couldn’t install \(item.name): \(error.localizedDescription)"
+        }
+    }
+
+    private func uniqueDestination(for filename: String, replacing ours: Set<String>) -> URL {
+        let fm = FileManager.default
+        var dest = Paths.fonts.appendingPathComponent(filename)
+        let stem = (filename as NSString).deletingPathExtension
+        let ext = (filename as NSString).pathExtension
+        var n = 2
+        while fm.fileExists(atPath: dest.path), !ours.contains(dest.path) {
+            dest = Paths.fonts.appendingPathComponent("\(stem) \(n).\(ext)")
+            n += 1
+        }
+        return dest
+    }
+
+    // MARK: Remove
+
+    func remove(item: FontItem) async {
+        guard let record = records[item.id] else { return }
+        await removeFiles(record.files.map { URL(fileURLWithPath: $0) })
+    }
+
+    func remove(families: [InstalledFamily]) async {
+        await removeFiles(families.flatMap(\.files))
+    }
+
+    /// Moves files to the Trash (recoverable) and updates the manifest.
+    private func removeFiles(_ urls: [URL]) async {
+        let fm = FileManager.default
+        var failed: [String] = []
+        let unique = Array(Set(urls))
+        CTFontManagerUnregisterFontURLs(unique as CFArray, .session, nil)
+        for url in unique where fm.fileExists(atPath: url.path) {
+            do { try fm.trashItem(at: url, resultingItemURL: nil) }
+            catch { failed.append(url.lastPathComponent) }
+        }
+        let removed = Set(unique.map(\.path))
+        for (id, var rec) in records {
+            rec.files.removeAll { removed.contains($0) && !fm.fileExists(atPath: $0) }
+            records[id] = rec.files.isEmpty ? nil : rec
+        }
+        save()
+        if !failed.isEmpty { lastError = "Couldn’t remove: \(failed.joined(separator: ", "))" }
+        await rescan()
+    }
+
+    // MARK: Scan ~/Library/Fonts
+
+    func rescan() async {
+        scanning = true
+        let owners: [String: Record] = records.values.reduce(into: [:]) { acc, rec in
+            for f in rec.files { acc[f] = rec }
+        }
+        let result = await Task.detached(priority: .userInitiated) { Self.scan(owners: owners) }.value
+        installed = result
+        scanning = false
+        refreshSystemFamilies()
+    }
+
+    nonisolated private static func scan(owners: [String: Record]) -> [InstalledFamily] {
+        let fm = FileManager.default
+        guard let e = fm.enumerator(at: Paths.fonts, includingPropertiesForKeys: [.isRegularFileKey],
+                                    options: [.skipsHiddenFiles]) else { return [] }
+        struct Acc { var name = ""; var files: [URL] = []; var styles: [String] = []; var source: FontSource = .other; var date: Date? }
+        var families: [String: Acc] = [:]
+        for case let url as URL in e where Paths.fontExtensions.contains(url.pathExtension.lowercased()) {
+            let descs = FontLoader.descriptors(from: url)
+            let owner = owners[url.path]
+            for d in descs {
+                let family = ((CTFontDescriptorCopyAttribute(d, kCTFontFamilyNameAttribute) as? String)
+                    ?? url.deletingPathExtension().lastPathComponent).trimmingCharacters(in: .whitespacesAndNewlines)
+                let style = (CTFontDescriptorCopyAttribute(d, kCTFontStyleNameAttribute) as? String) ?? "Regular"
+                let key = family.lowercased()
+                var acc = families[key, default: Acc(name: family)]
+                if !acc.files.contains(url) { acc.files.append(url) }
+                if !acc.styles.contains(style) { acc.styles.append(style) }
+                if let owner { acc.source = owner.source; acc.date = owner.installedAt }
+                families[key] = acc
+            }
+        }
+        return families.values.map { InstalledFamily(family: $0.name, files: $0.files, styles: $0.styles,
+                                                     source: $0.source, installedAt: $0.date) }
+            .sorted { $0.family.localizedCaseInsensitiveCompare($1.family) == .orderedAscending }
+    }
+
+    // MARK: Persistence
+
+    private func pruneMissingFiles() {
+        let fm = FileManager.default
+        var changed = false
+        for (id, var rec) in records {
+            let kept = rec.files.filter { fm.fileExists(atPath: $0) }
+            if kept.count != rec.files.count {
+                changed = true
+                rec.files = kept
+                records[id] = kept.isEmpty ? nil : rec
+            }
+        }
+        if changed { save() }
+    }
+
+    private func save() {
+        let list = records.values.sorted { $0.installedAt < $1.installedAt }
+        if let data = try? JSONEncoder().encode(list) { try? data.write(to: manifestURL, options: .atomic) }
+    }
+}
