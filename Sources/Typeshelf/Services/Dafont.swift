@@ -195,29 +195,41 @@ enum Dafont {
             try fm.moveItem(at: tmp, to: extracted)
         }
 
-        var fonts: [URL] = []
-        var notes: [(String, String)] = []
         let subpaths = (try? fm.subpathsOfDirectory(atPath: extracted.path)) ?? []
-        for sub in subpaths.sorted() {
-            let lower = sub.lowercased()
-            if lower.contains("__macosx") || (sub as NSString).lastPathComponent.hasPrefix("._") { continue }
+        let fonts = fontSubpaths(subpaths).map { extracted.appendingPathComponent($0) }
+        var notes: [(String, String)] = []
+        for sub in subpaths.sorted() where !isArchiveJunk(sub) {
             let url = extracted.appendingPathComponent(sub)
             let ext = url.pathExtension.lowercased()
-            if Paths.fontExtensions.contains(ext) {
-                fonts.append(url)
-            } else if ext == "txt" || ext == "md", let data = try? Data(contentsOf: url), data.count < 200_000 {
+            if ext == "txt" || ext == "md", let data = try? Data(contentsOf: url), data.count < 200_000 {
                 let text = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .windowsCP1252) ?? ""
                 let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !trimmed.isEmpty { notes.append(((sub as NSString).lastPathComponent, trimmed)) }
             }
         }
-        // Prefer OTF over TTF duplicates of the same name to avoid installing two copies.
-        let byStem = Dictionary(grouping: fonts) { $0.deletingPathExtension().lastPathComponent.lowercased() }
-        fonts = byStem.values.compactMap { group in
-            group.first { $0.pathExtension.lowercased() == "otf" } ?? group.first
-        }.sorted { $0.lastPathComponent < $1.lastPathComponent }
         if fonts.isEmpty { throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "The download didn’t contain any font files."]) }
         return Package(fontFiles: fonts, notes: notes)
+    }
+
+    /// macOS resource-fork leftovers that zips often carry (`__MACOSX/`, `._Name.ttf`).
+    static func isArchiveJunk(_ subpath: String) -> Bool {
+        subpath.lowercased().contains("__macosx") || (subpath as NSString).lastPathComponent.hasPrefix("._")
+    }
+
+    /// Chooses which extracted files to install, given paths relative to the extraction folder:
+    /// font files only, no archive junk, and OTF over TTF when both exist with the same name.
+    /// Sorted by file name.
+    static func fontSubpaths(_ subpaths: [String]) -> [String] {
+        let fonts = subpaths.sorted().filter {
+            !isArchiveJunk($0) && Paths.fontExtensions.contains(($0 as NSString).pathExtension.lowercased())
+        }
+        // Prefer OTF over TTF duplicates of the same name to avoid installing two copies.
+        let byStem = Dictionary(grouping: fonts) {
+            (($0 as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+        }
+        return byStem.values.compactMap { group in
+            group.first { ($0 as NSString).pathExtension.lowercased() == "otf" } ?? group.first
+        }.sorted { ($0 as NSString).lastPathComponent < ($1 as NSString).lastPathComponent }
     }
 
     private static func unzip(_ zip: URL, to dest: URL) async throws {
