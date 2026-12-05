@@ -25,7 +25,7 @@ Tests use `@testable import Typeshelf` (SwiftPM can test the executable target).
 - `Services/GoogleFonts.swift`, `Services/Dafont.swift`, `Services/Fontshare.swift`: networking and parsing for each source.
 - `Services/FontLibrary.swift`: installs, removes and keeps the manifest. It also scans `~/Library/Fonts`.
 - `Services/ProjectStore.swift`: projects (font mood boards): `FontProject`, `ProjectEntry`, `ProjectFont` and the store that saves them. Grouping, ordering and naming rules are pure functions on `FontProject`.
-- `Services/Backup.swift`: the `.typeshelf` backup format (versioned `backup.json`, optionally with `files/`), validation and restore planning as pure functions, plus `BackupArchive` for zip I/O through `/usr/bin/ditto`. `BackupModel.swift` and `Views/BackupViews.swift` run export and import.
+- `Services/Backup.swift`: the `.typeshelf` backup format (versioned JSON listing families), validation and restore planning as pure functions, plus `BackupFile` for reading and writing it (format 1 was a zip; only its `backup.json` is read). `BackupModel.swift` and `Views/BackupViews.swift` run export and import.
 - `Services/FontLoader.swift`: CoreText descriptor helpers, `FontFace`, and `PreviewCache` (in-memory cache that also de-duplicates in-flight requests).
 - `Views/`: one file per area (browse lists, previews and the install button, detail panes, installed list, project boards, settings).
 - `FontFilter.swift`: pure filter logic: `FontFilter`/`FontTraits` (type and style; `FontTraits.google` and `FontTraits.fontshare` map each catalog's metadata, and Fontshare monospace comes from tags because it has no such category), `DafontMapping` (types and themes to Dafont lists), and `KeywordSearchParser`.
@@ -43,7 +43,8 @@ Tests use `@testable import Typeshelf` (SwiftPM can test the executable target).
   - Fonts added from the Installed list are `.other` items, previewed from the installed family's files. They have no Install button.
   - Purpose and name fields save when editing ends, not per keystroke, because saving a purpose regroups the board. Keep one grid per purpose group: a single lazy grid with sections shows stale cards after regrouping.
 - **Dark mode is the default** (`@AppStorage("appearance")`, applied with `NSApp.appearance`). Any new UI must look right in both themes.
-- **Restoring a backup never overwrites.** `FontLibrary.restore(files:…)` gives clashing names a number and records files under the backup's `FontItem.id`. `FontLibrary(manifestURL:fontsDirectory:activationScope:)` takes temporary locations and `.process` scope so harnesses don't touch the real fonts.
+- **Backups never carry font files**, only names. Import downloads each family again, which keeps backups small and means no one's font is passed around in them. `.other` fonts are listed but can't be restored.
+- **Restoring a backup never overwrites.** It installs through `FontLibrary.installOrThrow`, which gives a clashing file name a number. `FontLibrary(manifestURL:fontsDirectory:activationScope:)` takes temporary locations and `.process` scope so harnesses don't touch the real fonts.
 - **Previews never install anything.** Dafont detail previews download the zip into `~/Library/Caches/Typeshelf/dafont/<key>/` and load the fonts from there with CoreText. Fontshare previews download single styles into `~/Library/Caches/Typeshelf/fontshare/<slug>/styles/`.
 
 ## External endpoints (unofficial; most likely to break)

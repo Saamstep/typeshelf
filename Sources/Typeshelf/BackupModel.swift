@@ -12,15 +12,12 @@ final class BackupModel {
 
     struct ExportSummary {
         var counts: [(source: String, families: Int)]
-        var dafontFamilies: Int
         var otherFamilies: Int
-        var withFiles: Backup.ExportPlan
-        var listOnly: Backup.ExportPlan
-        var isEmpty: Bool { withFiles.manifest.entries.isEmpty }
+        var manifest: Backup.Manifest
+        var isEmpty: Bool { manifest.entries.isEmpty }
     }
 
     var exportSummary: ExportSummary?
-    var exportIncludesFiles = true
     private(set) var exporting = false
 
     // MARK: Import state
@@ -37,7 +34,7 @@ final class BackupModel {
     struct ImportSession: Identifiable {
         let id = UUID()
         let fileName: String
-        let loaded: BackupArchive.Loaded
+        let manifest: Backup.Manifest
         var items: [Backup.PlanItem]
         var phase: Phase = .review
         var completed = 0
@@ -46,7 +43,6 @@ final class BackupModel {
         var outcomes: [Outcome] = []
         var cancelRequested = false
 
-        var manifest: Backup.Manifest { loaded.manifest }
         var selectedCount: Int { items.filter { $0.selected && $0.action.isRestorable }.count }
     }
 
@@ -63,7 +59,7 @@ final class BackupModel {
 
     var notice: Notice?
 
-    static let contentType = UTType(filenameExtension: Backup.fileExtension, conformingTo: .zip) ?? .zip
+    static let contentType = UTType(filenameExtension: Backup.fileExtension) ?? .json
 
     static var appVersion: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
@@ -75,37 +71,34 @@ final class BackupModel {
         guard !exporting else { return }
         await library.rescan()
         let inputs = Self.exportInputs(library: library)
-        let date = Date()
-        let withFiles = Backup.makeExportPlan(inputs, includeFiles: true, appVersion: Self.appVersion, date: date)
-        let listOnly = Backup.makeExportPlan(inputs, includeFiles: false, appVersion: Self.appVersion, date: date)
+        let manifest = Backup.makeManifest(inputs, appVersion: Self.appVersion, date: Date())
         let bySource = Dictionary(grouping: inputs, by: \.source)
         let counts = bySource.map { (source: $0.key, families: $0.value.count) }
             .sorted { Self.sourceOrder($0.source) < Self.sourceOrder($1.source) }
         exportSummary = ExportSummary(counts: counts,
-                                      dafontFamilies: bySource[FontSource.dafont.rawValue]?.count ?? 0,
                                       otherFamilies: bySource[FontSource.other.rawValue]?.count ?? 0,
-                                      withFiles: withFiles, listOnly: listOnly)
+                                      manifest: manifest)
     }
 
-    /// Asks where to save, then writes the archive. Call while the export sheet is showing.
+    /// Asks where to save, then writes the backup. Call while the export sheet is showing.
     func export() async {
         guard let summary = exportSummary, !exporting else { return }
-        let plan = exportIncludesFiles ? summary.withFiles : summary.listOnly
+        let manifest = summary.manifest
 
         let panel = NSSavePanel()
         panel.title = "Export Fonts Backup"
         panel.allowedContentTypes = [Self.contentType]
         panel.canCreateDirectories = true
-        let day = plan.manifest.createdAt.formatted(.iso8601.year().month().day())
+        let day = manifest.createdAt.formatted(.iso8601.year().month().day())
         panel.nameFieldStringValue = "Typeshelf Backup \(day).\(Backup.fileExtension)"
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         exporting = true
         defer { exporting = false }
         do {
-            try await BackupArchive.write(plan, to: url)
+            try BackupFile.write(manifest, to: url)
             exportSummary = nil
-            let families = plan.manifest.entries.count
+            let families = manifest.entries.count
             notice = Notice(title: "Backup Saved",
                             message: "\(families) famil\(families == 1 ? "y" : "ies") saved to “\(url.lastPathComponent)”. Open it in Typeshelf on your other Mac with File › Import Fonts Backup.",
                             revealURL: url)
@@ -116,31 +109,19 @@ final class BackupModel {
 
     /// Families Typeshelf installed (from the manifest) plus fonts it didn't (scanned as Other).
     static func exportInputs(library: FontLibrary) -> [Backup.ExportInput] {
-        let fm = FileManager.default
-        func sizes(_ urls: [URL]) -> [URL: Int] {
-            var out: [URL: Int] = [:]
-            for url in urls {
-                if let size = (try? fm.attributesOfItem(atPath: url.path))?[.size] as? NSNumber { out[url] = size.intValue }
-            }
-            return out
-        }
         var inputs: [Backup.ExportInput] = []
         var owned: Set<String> = []
         for record in library.records.values {
-            let files = record.files.map { URL(fileURLWithPath: $0) }
             owned.formUnion(record.files)
             let prefix = "\(record.source.rawValue):"
             let key = record.id.hasPrefix(prefix) ? String(record.id.dropFirst(prefix.count)) : record.name
             let styles = library.installed.first { $0.matches(record.name) }?.styles ?? []
-            inputs.append(.init(id: "\(record.source.rawValue):\(key)", source: record.source.rawValue, key: key,
-                                family: record.name, styles: styles, files: files, sizes: sizes(files)))
+            inputs.append(.init(source: record.source.rawValue, key: key, family: record.name, styles: styles))
         }
         for family in library.installed where family.source == .other {
-            let files = family.files.filter { !owned.contains($0.path) }
-            guard !files.isEmpty else { continue }
-            let source = FontSource.other.rawValue
-            inputs.append(.init(id: "\(source):\(family.family)", source: source, key: family.family,
-                                family: family.family, styles: family.styles, files: files, sizes: sizes(files)))
+            guard family.files.contains(where: { !owned.contains($0.path) }) else { continue }
+            inputs.append(.init(source: FontSource.other.rawValue, key: family.family,
+                                family: family.family, styles: family.styles))
         }
         return inputs
     }
@@ -163,11 +144,10 @@ final class BackupModel {
         loadingImport = true
         defer { loadingImport = false }
         do {
-            let loaded = try await BackupArchive.read(url)
+            let manifest = try await BackupFile.read(url)
             await library.rescan()
-            let items = Backup.plan(loaded.manifest, archiveFiles: loaded.availableFiles,
-                                    environment: Self.environment(library: library))
-            importSession = ImportSession(fileName: url.lastPathComponent, loaded: loaded, items: items)
+            let items = Backup.plan(manifest, environment: Self.environment(library: library))
+            importSession = ImportSession(fileName: url.lastPathComponent, manifest: manifest, items: items)
         } catch {
             notice = Notice(title: "Couldn’t Open Backup", message: error.localizedDescription)
         }
@@ -195,8 +175,6 @@ final class BackupModel {
             .map { Outcome(id: $0.id, family: $0.entry.family, result: .skipped) }
         importSession = session
 
-        // A file shared by two families is only copied once.
-        var copied: Set<String> = []
         var restored: [Outcome] = []
         for item in chosen {
             guard importSession?.cancelRequested != true else {
@@ -208,14 +186,6 @@ final class BackupModel {
             let result: Outcome.Result
             do {
                 switch item.action {
-                case let .installFiles(files):
-                    let paths = files.compactMap(\.archivePath).filter { !copied.contains($0) }
-                    let urls = paths.compactMap { session.loaded.url(for: $0) }
-                    copied.formUnion(paths)
-                    let source = entry.knownSource.flatMap { Backup.isDownloadable($0) ? $0 : nil }
-                    let placed = try await library.restore(files: urls, id: entry.id, name: entry.family,
-                                                           record: source, rescan: false)
-                    result = .restored(placed.count)
                 case let .download(source):
                     let fontItem = FontItem(source: source, key: entry.key, name: entry.family)
                     try await library.installOrThrow(fontItem, preferStatic: preferStatic, rescan: false)
@@ -242,10 +212,9 @@ final class BackupModel {
         importSession?.cancelRequested = true
     }
 
-    /// Closes the import sheet and removes the unpacked copy of the backup.
+    /// Closes the import sheet, unless a restore is running.
     func closeImport() {
         guard let session = importSession, session.phase != .restoring else { return }
-        if let work = session.loaded.workDirectory { try? FileManager.default.removeItem(at: work) }
         importSession = nil
     }
 }
