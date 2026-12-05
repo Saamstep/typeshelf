@@ -14,6 +14,10 @@ A small native macOS app for browsing, previewing, installing and removing fonts
 - Dark mode is the default. You can switch to System or Light in Settings (⌘,).
 - A regular Dock app, not a menu-bar item. It quits when you close its window.
 
+## Download
+
+Get the zip from [Releases](https://github.com/Saamstep/typeshelf/releases) (macOS 14+, Apple silicon or Intel). The app is ad-hoc signed and not notarized, so macOS blocks it the first time: try to open it, then go to System Settings > Privacy & Security and click Open Anyway.
+
 ## Build
 
 ```sh
@@ -26,6 +30,17 @@ Requires macOS 14+ and the Xcode command-line tools. No third-party dependencies
 ```sh
 swift test                        # runs the unit tests (offline, uses saved fixtures)
 ```
+
+## Releasing
+
+Tag a commit on `main` and push the tag:
+
+```sh
+git tag -a v1.5.0 -m "Typeshelf 1.5.0"
+git push origin v1.5.0
+```
+
+The Release workflow builds a universal app with that version, and publishes a GitHub release with the zip and its SHA-256. A hyphenated version such as `v1.5.0-pre` is marked as a prerelease. To re-run it for a tag, start the workflow by hand and enter the tag.
 
 ## Notes
 
