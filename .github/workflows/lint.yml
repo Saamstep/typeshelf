@@ -11,7 +11,7 @@ jobs:
   swift-format:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Lint changed Swift files
@@ -21,4 +21,6 @@ jobs:
           echo "::add-matcher::.github/swift-format-matcher.json"
           files=$(git diff --name-only --diff-filter=AMR "origin/$BASE_REF...HEAD" -- '*.swift')
           if [ -z "$files" ]; then echo "No Swift files changed."; exit 0; fi
-          echo "$files" | xargs swift format lint --parallel || true
+          # Without --strict, findings are warnings and exit 0; a bad config or
+          # unparseable file still exits non-zero and fails the job.
+          echo "$files" | xargs swift format lint --parallel
