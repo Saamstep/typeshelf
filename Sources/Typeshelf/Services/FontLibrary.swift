@@ -16,6 +16,24 @@ struct InstalledFamily: Identifiable, Hashable {
     let source: FontSource
     let installedAt: Date?
     var id: String { family }
+
+    /// The face to preview the family with: Regular if there is one. Reads the files.
+    func previewDescriptor() -> CTFontDescriptor? {
+        let faces = files.flatMap { FontLoader.descriptors(from: $0) }.filter {
+            matches((CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String) ?? "")
+        }
+        return faces.first {
+            (CTFontDescriptorCopyAttribute($0, kCTFontStyleNameAttribute) as? String) == "Regular"
+        } ?? faces.first
+    }
+}
+
+extension FontItem {
+    /// An installed family as a local font, for adding to a project.
+    init(installed family: InstalledFamily) {
+        self.init(source: .other, key: family.family, name: family.family)
+        styleCount = family.styles.count
+    }
 }
 
 /// Installs fonts into ~/Library/Fonts (so they stay active without this app running),
@@ -67,6 +85,10 @@ final class FontLibrary {
     }
 
     var installedCount: Int { installed.count }
+
+    func installedFamily(named name: String) -> InstalledFamily? {
+        installed.first { $0.matches(name) }
+    }
 
     func refreshSystemFamilies() {
         systemFamilies = Set(NSFontManager.shared.availableFontFamilies.map { $0.lowercased() })

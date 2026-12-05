@@ -12,7 +12,7 @@ struct FontPreview: View {
         case .google: GoogleLivePreview(item: item, text: text, size: size)
         case .dafont: DafontImagePreview(item: item, text: text, size: size)
         case .fontshare: FontshareLivePreview(item: item, text: text, size: size)
-        case .other: Text(text).font(.system(size: size))
+        case .other: InstalledLivePreview(item: item, text: text, size: size)
         }
     }
 }
@@ -45,6 +45,33 @@ struct GoogleLivePreview: View {
             }) {
                 descriptor = d
             }
+        }
+    }
+}
+
+/// Renders a local font from its files in ~/Library/Fonts, greyed out if it's no longer installed.
+struct InstalledLivePreview: View {
+    let item: FontItem
+    let text: String
+    let size: CGFloat
+    @Environment(AppModel.self) private var model
+    @State private var descriptor: CTFontDescriptor?
+
+    var body: some View {
+        let family = model.library.installedFamily(named: item.name)
+        Group {
+            if let descriptor, family != nil {
+                Text(text).font(Font(CTFontCreateWithFontDescriptor(descriptor, size, nil)))
+            } else {
+                Text(text).font(.system(size: size)).foregroundStyle(.quaternary)
+            }
+        }
+        .lineLimit(1)
+        .truncationMode(.tail)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(family == nil && !model.library.scanning ? "\(item.name) is no longer installed" : "")
+        .task(id: family) {
+            descriptor = await Task.detached(priority: .utility) { family?.previewDescriptor() }.value
         }
     }
 }
@@ -90,8 +117,13 @@ struct InstallButton: View {
     @State private var confirmRemove = false
 
     var body: some View {
+        // Local fonts have no source to install from.
+        if item.source != .other { button }
+    }
+
+    private var button: some View {
         let library = model.library
-        Group {
+        return Group {
             switch library.state(of: item) {
             case .working:
                 if compact {

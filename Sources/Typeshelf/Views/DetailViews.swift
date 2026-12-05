@@ -42,7 +42,12 @@ struct FontDetailView: View {
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: item.id) { await load() }
+        // A local font reloads when its files change, such as when the first scan finishes.
+        .task(id: [item.id] + (localFamily?.files.map(\.path) ?? [])) { await load() }
+    }
+
+    private var localFamily: InstalledFamily? {
+        item.source == .other ? model.library.installedFamily(named: item.name) : nil
     }
 
     private var header: some View {
@@ -66,8 +71,12 @@ struct FontDetailView: View {
                 }
                 .font(.callout)
             }
-            InstallButton(item: item, compact: false)
-                .padding(.top, 6)
+            // The detail column can be too narrow for both side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { actions }
+                VStack(alignment: .leading, spacing: 8) { actions }
+            }
+            .padding(.top, 6)
             if item.source == .dafont, let license = item.license?.lowercased(),
                license.contains("personal") || license.contains("demo") || license.contains("shareware") {
                 Label("Check the author’s license before using this font commercially.", systemImage: "info.circle")
@@ -75,6 +84,18 @@ struct FontDetailView: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        InstallButton(item: item, compact: false)
+        let count = model.projects.projects(containing: item.id).count
+        AddToProjectMenu(items: [item], model: model) {
+            Label(count == 0 ? "Add to Project" : "In \(count) Project\(count == 1 ? "" : "s")",
+                  systemImage: "square.grid.2x2")
+        }
+        .controlSize(.large)
+        .fixedSize()
     }
 
     private func load() async {
@@ -90,7 +111,12 @@ struct FontDetailView: View {
             case .fontshare:
                 faces = try await Fontshare.faces(for: item)
             case .other:
-                faces = []
+                guard let family = localFamily else {
+                    faces = []
+                    state = model.library.scanning ? .loading : .failed("This font is no longer installed.")
+                    return
+                }
+                faces = FontLoader.faces(from: family.files).filter { family.matches($0.family) }
             }
             if Task.isCancelled { return }
             state = faces.isEmpty ? .failed("No previewable styles found.") : .loaded

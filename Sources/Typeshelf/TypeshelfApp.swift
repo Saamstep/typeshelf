@@ -40,7 +40,9 @@ struct TypeshelfApp: App {
         }
         .windowToolbarStyle(.unified)
         .commands {
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) {
+                Button("New Project…") { model.promptNewProject() }.keyboardShortcut("n")
+            }
             CommandMenu("Fonts") {
                 Button("Browse Google Fonts") { model.section = .google }.keyboardShortcut("1")
                 Button("Browse Dafont") { model.section = .dafont }.keyboardShortcut("2")

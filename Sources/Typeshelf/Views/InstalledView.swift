@@ -22,6 +22,8 @@ struct InstalledView: View {
                     .tag(family.id)
                     .contextMenu {
                         Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting(family.files) }
+                        AddToProjectMenu(items: targets(clicked: family, in: list).map(FontItem.init(installed:)),
+                                         model: model)
                         Divider()
                         Button("Remove…", role: .destructive) { pendingRemoval = targets(clicked: family, in: list) }
                     }
@@ -134,14 +136,7 @@ struct InstalledRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: family) {
             let family = family
-            descriptor = await Task.detached(priority: .utility) {
-                let faces = family.files.flatMap { FontLoader.descriptors(from: $0) }.filter {
-                    family.matches((CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String) ?? "")
-                }
-                return faces.first {
-                    (CTFontDescriptorCopyAttribute($0, kCTFontStyleNameAttribute) as? String) == "Regular"
-                } ?? faces.first
-            }.value
+            descriptor = await Task.detached(priority: .utility) { family.previewDescriptor() }.value
         }
     }
 }

@@ -9,6 +9,7 @@ A small native macOS app for browsing, previewing, installing and removing fonts
 
 - Live previews with your own text and size. Nothing is installed until you click Install.
 - Fonts go into `~/Library/Fonts`, so they stay active after you quit the app (and after a restart).
+- Projects are mood boards: collect fonts from any source, label each with a purpose ("Headlines", "Logo") and compare them side by side. Adding a font to a project doesn't install it.
 - The Installed view lists every family in `~/Library/Fonts`, tagged by where it came from. Removing a family moves its files to the Trash.
 - Dark mode is the default. You can switch to System or Light in Settings (⌘,).
 - A regular Dock app, not a menu-bar item. It quits when you close its window.
