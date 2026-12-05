@@ -237,14 +237,14 @@ final class FontshareBrowser {
     private(set) var byID: [String: FontItem] = [:]
     private(set) var state: LoadState = .idle
     var query = ""
-    var category: String? = nil
+    var filter = FontFilter()
+    /// The last natural-language interpretation, shown under the filter bar until dismissed.
+    var interpretation: SearchPlan?
     var sort: GoogleSort = .popular
 
     var results: [FontItem] {
         var list = all
-        if let category {
-            list = list.filter { $0.category.components(separatedBy: ", ").contains(category) }
-        }
+        if !filter.isEmpty { list = list.filter(filter.matches) }
         let q = query.trimmingCharacters(in: .whitespaces)
         if !q.isEmpty {
             list = list.filter {
@@ -270,11 +270,16 @@ final class FontshareBrowser {
     func load(force: Bool = false) async {
         state = .loading
         do {
-            all = try await Fontshare.catalog(forceRefresh: force)
-            byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            setCatalog(try await Fontshare.catalog(forceRefresh: force))
             state = .loaded
         } catch {
             state = .failed(error.localizedDescription)
         }
+    }
+
+    /// Replaces the catalog. Also lets tests supply fixtures without the network.
+    func setCatalog(_ items: [FontItem]) {
+        all = items
+        byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 }

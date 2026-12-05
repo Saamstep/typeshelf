@@ -23,7 +23,6 @@ struct FontshareStyle: Hashable, Sendable, Codable {
 }
 
 enum Fontshare {
-    static let categories = ["Sans", "Serif", "Slab", "Display", "Script", "Handwritten"]
 
     // MARK: Catalog
 
@@ -134,6 +133,8 @@ enum Fontshare {
             item.dateAdded = f.inserted_at ?? ""
             item.summary = f.story?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             item.tags = (f.font_tags ?? []).compactMap { $0.name?.trimmingCharacters(in: .whitespaces).nilIfEmpty }
+            item.traits = .fontshare(name: item.name, categories: item.category.components(separatedBy: ", "),
+                                     styles: item.fontshareStyles, tags: item.tags)
             return item
         }
     }

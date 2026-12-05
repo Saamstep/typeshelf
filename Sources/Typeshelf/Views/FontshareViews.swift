@@ -25,6 +25,14 @@ struct FontshareBrowseView: View {
                 } description: { Text(msg) } actions: {
                     Button("Try Again") { Task { await fontshare.load(force: true) } }
                 }
+            case .loaded where results.isEmpty && !fontshare.filter.isEmpty:
+                ContentUnavailableView {
+                    Label("No Matching Fonts", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("Try removing a filter.")
+                } actions: {
+                    Button("Clear Filters") { fontshare.filter = FontFilter() }
+                }
             case .loaded where results.isEmpty:
                 ContentUnavailableView.search(text: fontshare.query)
             default:
@@ -34,16 +42,7 @@ struct FontshareBrowseView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 PreviewBar()
-                Picker("Category", selection: $fontshare.category) {
-                    Text("All").tag(String?.none)
-                    ForEach(Fontshare.categories, id: \.self) { c in
-                        Text(c == "Handwritten" ? "Hand" : c).tag(String?.some(c))
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .padding(.horizontal, 14)
-                .padding(.bottom, 9)
+                FontshareFilterBar()
                 Divider()
             }
             .background(.bar)

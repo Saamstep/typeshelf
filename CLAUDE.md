@@ -27,7 +27,7 @@ Tests use `@testable import Typeshelf` (SwiftPM can test the executable target).
 - `Services/ProjectStore.swift`: projects (font mood boards): `FontProject`, `ProjectEntry`, `ProjectFont` and the store that saves them. Grouping, ordering and naming rules are pure functions on `FontProject`.
 - `Services/FontLoader.swift`: CoreText descriptor helpers, `FontFace`, and `PreviewCache` (in-memory cache that also de-duplicates in-flight requests).
 - `Views/`: one file per area (browse lists, previews and the install button, detail panes, installed list, project boards, settings).
-- `FontFilter.swift`: pure filter logic: `FontFilter`/`FontTraits` (type and style), `DafontMapping` (types and themes to Dafont lists), and `KeywordSearchParser`.
+- `FontFilter.swift`: pure filter logic: `FontFilter`/`FontTraits` (type and style; `FontTraits.google` and `FontTraits.fontshare` map each catalog's metadata, and Fontshare monospace comes from tags because it has no such category), `DafontMapping` (types and themes to Dafont lists), and `KeywordSearchParser`.
 - `Services/SmartSearch.swift`: natural-language search. It uses on-device Foundation Models (macOS 26+, behind `#if canImport` and `#available`) and falls back to `KeywordSearchParser`. The model only picks types, a theme and a summary. Explicit words always win, because the small model over-constrains.
 
 ## Key behaviors (don't break these)

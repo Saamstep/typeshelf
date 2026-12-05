@@ -121,6 +121,45 @@ struct FontTraits: Hashable, Sendable {
             || ["expanded", "extended", "wide"].contains { lower.contains($0) }
         return t
     }
+
+    /// Maps a Fontshare family onto traits.
+    /// - Parameters:
+    ///   - categories: Fontshare's comma-separated categories, already split (Sans, Serif, Slab, Display,
+    ///     Script, Handwritten, Blackletter).
+    ///   - styles: the catalog's styles; weights, italics and variable files come from these.
+    ///   - tags: free-form tags. Fontshare has no monospace category, so "Monospaced"/"Programming"/"coding"
+    ///     tags (or "Mono" in the name) mark monospace. The vaguer "Code" tag is ignored.
+    static func fontshare(name: String, categories: [String], styles: [FontshareStyle], tags: [String]) -> FontTraits {
+        var t = FontTraits()
+        for c in categories {
+            switch c.lowercased() {
+            case "sans": t.kinds.insert(.sans)
+            case "serif": t.kinds.insert(.serif)
+            case "slab": t.kinds.formUnion([.slab, .serif])
+            case "display", "blackletter": t.kinds.insert(.display)
+            case "script", "handwritten": t.kinds.insert(.handwriting)
+            default: break
+            }
+        }
+        let lowerTags = Set(tags.map { $0.lowercased() })
+        let words = Set(name.lowercased().split(separator: " ").map(String.init))
+        if !lowerTags.isDisjoint(with: ["monospaced", "monospace", "programming", "coding"]) || words.contains("mono") {
+            t.kinds.insert(.monospace)
+        }
+
+        let weights = styles.map(\.weight)
+        t.minWeight = weights.min() ?? 400
+        t.maxWeight = weights.max() ?? 400
+        t.hasItalic = styles.contains(where: \.italic)
+        t.isVariable = styles.contains(where: \.variable)
+
+        let lower = name.lowercased()
+        t.canBeCondensed = ["condensed", "narrow", "compressed"].contains { lower.contains($0) }
+            || !lowerTags.isDisjoint(with: ["condensed", "narrow", "compressed", "tight", "compact"])
+        t.canBeExpanded = ["expanded", "extended", "wide"].contains { lower.contains($0) }
+            || !lowerTags.isDisjoint(with: ["expanded", "extended", "wide"])
+        return t
+    }
 }
 
 /// One removable piece of an active filter, shown as a chip.
