@@ -232,7 +232,8 @@ enum Dafont {
         }.sorted { ($0 as NSString).lastPathComponent < ($1 as NSString).lastPathComponent }
     }
 
-    private static func unzip(_ zip: URL, to dest: URL) async throws {
+    /// Unpacks a zip with `/usr/bin/ditto`. Also used by Fontshare.
+    static func unzip(_ zip: URL, to dest: URL) async throws {
         try await withCheckedThrowingContinuation { (cont: CheckedContinuation<Void, Error>) in
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")

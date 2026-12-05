@@ -1,7 +1,7 @@
 import Foundation
 
 enum FontSource: String, Codable, CaseIterable, Identifiable, Sendable {
-    case google, dafont, other
+    case google, dafont, fontshare, other
 
     var id: String { rawValue }
 
@@ -9,6 +9,7 @@ enum FontSource: String, Codable, CaseIterable, Identifiable, Sendable {
         switch self {
         case .google: "Google Fonts"
         case .dafont: "Dafont"
+        case .fontshare: "Fontshare"
         case .other: "Other"
         }
     }
@@ -17,7 +18,7 @@ enum FontSource: String, Codable, CaseIterable, Identifiable, Sendable {
 /// A font family that can be browsed, previewed and installed.
 struct FontItem: Identifiable, Hashable, Sendable {
     let source: FontSource
-    /// Google: family name. Dafont: download key (the `f=` value).
+    /// Google: family name. Dafont: download key (the `f=` value). Fontshare: slug.
     let key: String
     let name: String
     var category: String = ""
@@ -37,6 +38,11 @@ struct FontItem: Identifiable, Hashable, Sendable {
     var downloads: String?
     var previewTemplate: URL?
 
+    // Fontshare
+    var fontshareStyles: [FontshareStyle] = []
+    var summary: String?
+    var tags: [String] = []
+
     var id: String { "\(source.rawValue):\(key)" }
 
     var webURL: URL? {
@@ -46,6 +52,8 @@ struct FontItem: Identifiable, Hashable, Sendable {
             return URL(string: "https://fonts.google.com/specimen/\(name)")
         case .dafont:
             return pageSlug.flatMap { URL(string: "https://www.dafont.com/\($0).font") }
+        case .fontshare:
+            return URL(string: "https://www.fontshare.com/fonts/\(Fontshare.safeComponent(key))")
         case .other:
             return nil
         }

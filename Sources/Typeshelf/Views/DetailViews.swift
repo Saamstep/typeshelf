@@ -36,6 +36,7 @@ struct FontDetailView: View {
                         CharactersSection(face: primary)
                     }
                     if !notes.isEmpty { NotesSection(notes: notes) }
+                    if item.source == .fontshare { FontshareInfoSection(item: item) }
                 }
             }
             .padding(24)
@@ -86,6 +87,8 @@ struct FontDetailView: View {
                 let pkg = try await Dafont.fetchPackage(key: item.key)
                 faces = FontLoader.faces(from: pkg.fontFiles)
                 notes = pkg.notes
+            case .fontshare:
+                faces = try await Fontshare.faces(for: item)
             case .other:
                 faces = []
             }

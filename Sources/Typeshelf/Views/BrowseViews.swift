@@ -182,7 +182,7 @@ struct FontRow: View {
                     Text(item.name)
                         .font(.system(size: 13, weight: .semibold))
                         .lineLimit(1)
-                    if item.source == .dafont, let license = item.license {
+                    if item.source != .google, let license = item.license {
                         LicenseBadge(license: license)
                     }
                 }

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 enum SidebarSection: String, Hashable, CaseIterable {
-    case google, dafont, installed
+    case google, dafont, fontshare, installed
 }
 
 enum GoogleSort: String, CaseIterable, Identifiable {
@@ -40,6 +40,7 @@ final class AppModel {
     let library = FontLibrary()
     let google = GoogleBrowser()
     let dafont = DafontBrowser()
+    let fontshare = FontshareBrowser()
 
     func text(for item: FontItem) -> String {
         let t = previewText.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -51,6 +52,7 @@ final class AppModel {
         switch section {
         case .google: return google.byID[id]
         case .dafont: return dafont.byID[id]
+        case .fontshare: return fontshare.byID[id]
         default: return nil
         }
     }
@@ -162,6 +164,56 @@ final class DafontBrowser {
             state = .loaded
         } catch {
             guard gen == generation else { return }
+            state = .failed(error.localizedDescription)
+        }
+    }
+}
+
+/// Fontshare's catalog is ~100 families, so like Google it's loaded whole and filtered locally.
+@MainActor
+@Observable
+final class FontshareBrowser {
+    private(set) var all: [FontItem] = []
+    private(set) var byID: [String: FontItem] = [:]
+    private(set) var state: LoadState = .idle
+    var query = ""
+    var category: String? = nil
+    var sort: GoogleSort = .popular
+
+    var results: [FontItem] {
+        var list = all
+        if let category {
+            list = list.filter { $0.category.components(separatedBy: ", ").contains(category) }
+        }
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if !q.isEmpty {
+            list = list.filter {
+                $0.name.localizedCaseInsensitiveContains(q)
+                    || ($0.author?.localizedCaseInsensitiveContains(q) ?? false)
+                    || $0.tags.contains { $0.localizedCaseInsensitiveContains(q) }
+            }
+        }
+        switch sort {
+        case .popular: list.sort { $0.popularity < $1.popularity }
+        case .trending: list.sort { $0.trending < $1.trending }
+        case .newest: list.sort { $0.dateAdded > $1.dateAdded }
+        case .name: list.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        }
+        return list
+    }
+
+    func loadIfNeeded() async {
+        guard state == .idle else { return }
+        await load()
+    }
+
+    func load(force: Bool = false) async {
+        state = .loading
+        do {
+            all = try await Fontshare.catalog(forceRefresh: force)
+            byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            state = .loaded
+        } catch {
             state = .failed(error.localizedDescription)
         }
     }
