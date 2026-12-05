@@ -120,8 +120,14 @@ enum IntelligentInterpreter {
 
     static func plan(for text: String, catalog: [FontItem]) async throws -> SearchPlan {
         let session = LanguageModelSession(instructions: instructions)
-        let response = try await session.respond(to: text, generating: GeneratedPlan.self,
-                                                 options: GenerationOptions(samplingMode: .greedy))
+        // The macOS 27 SDK (Swift 6.4 / Xcode 27) renamed `sampling:` to `samplingMode:` and deprecated the old
+        // label; the macOS 26 SDK (Xcode 26, used by CI) only has `sampling:`.
+        #if compiler(>=6.4)
+        let options = GenerationOptions(samplingMode: .greedy)
+        #else
+        let options = GenerationOptions(sampling: .greedy)
+        #endif
+        let response = try await session.respond(to: text, generating: GeneratedPlan.self, options: options)
         return merge(response.content, keywords: KeywordSearchParser.parse(text), request: text, catalog: catalog)
     }
 
