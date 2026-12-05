@@ -38,13 +38,15 @@ import Testing
         #expect(b.results.map(\.name) == ["Caveat", "inter", "Lora", "Roboto", "Roboto"])
     }
 
-    @Test func filtersByCategory() {
+    @Test func filtersByKind() {
         let b = makeBrowser()
-        b.category = "Serif"
+        b.filter.kinds = [.serif]
         #expect(b.results.map(\.name) == ["Lora"])
-        b.category = "Sans Serif"
+        b.filter.kinds = [.sans]
         #expect(Set(b.results.map(\.name)) == ["Roboto", "inter"])
-        b.category = nil
+        b.filter.kinds = [.serif, .handwriting] // kinds are OR-ed
+        #expect(Set(b.results.map(\.name)) == ["Lora", "Caveat"])
+        b.filter = FontFilter()
         #expect(b.results.count == 5)
     }
 
@@ -62,9 +64,9 @@ import Testing
         #expect(b.results.isEmpty)
     }
 
-    @Test func combinesCategoryAndQuery() {
+    @Test func combinesFilterAndQuery() {
         let b = makeBrowser()
-        b.category = "Sans Serif"
+        b.filter.kinds = [.sans]
         b.query = "andersson"
         #expect(b.results.map(\.name) == ["inter"])
     }

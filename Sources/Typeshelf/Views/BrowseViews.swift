@@ -24,6 +24,14 @@ struct GoogleBrowseView: View {
                 } description: { Text(msg) } actions: {
                     Button("Try Again") { Task { await google.load(force: true) } }
                 }
+            case .loaded where results.isEmpty && !google.filter.isEmpty:
+                ContentUnavailableView {
+                    Label("No Matching Fonts", systemImage: "line.3.horizontal.decrease.circle")
+                } description: {
+                    Text("Try removing a filter.")
+                } actions: {
+                    Button("Clear Filters") { google.filter = FontFilter() }
+                }
             case .loaded where results.isEmpty:
                 ContentUnavailableView.search(text: google.query)
             default:
@@ -33,16 +41,7 @@ struct GoogleBrowseView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 PreviewBar()
-                Picker("Category", selection: $google.category) {
-                    Text("All").tag(String?.none)
-                    ForEach(GoogleFonts.categories, id: \.self) { c in
-                        Text(shortName(c)).tag(String?.some(c))
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .padding(.horizontal, 14)
-                .padding(.bottom, 9)
+                GoogleFilterBar()
                 Divider()
             }
             .background(.bar)
@@ -60,15 +59,6 @@ struct GoogleBrowseView: View {
         .navigationTitle("Google Fonts")
         .navigationSubtitle(google.state == .loaded ? "\(results.count) families" : "")
         .task { await google.loadIfNeeded() }
-    }
-
-    private func shortName(_ c: String) -> String {
-        switch c {
-        case "Sans Serif": "Sans"
-        case "Handwriting": "Script"
-        case "Monospace": "Mono"
-        default: c
-        }
     }
 }
 
@@ -113,6 +103,7 @@ struct DafontBrowseView: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
                 PreviewBar()
+                DafontFilterBar()
                 Divider()
             }
             .background(.bar)
@@ -122,6 +113,7 @@ struct DafontBrowseView: View {
             let q = dafont.query.trimmingCharacters(in: .whitespaces)
             guard !q.isEmpty else { return }
             model.selectedID = nil
+            dafont.interpretation = nil
             Task { await dafont.show(.search(q)) }
         }
         .onChange(of: dafont.query) { _, new in
@@ -160,6 +152,7 @@ struct DafontBrowseView: View {
         Button {
             model.selectedID = nil
             model.dafont.query = ""
+            model.dafont.interpretation = nil
             Task { await model.dafont.show(listing) }
         } label: {
             if model.dafont.listing == listing {

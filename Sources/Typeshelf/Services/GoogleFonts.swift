@@ -12,7 +12,10 @@ enum GoogleFonts {
         struct Family: Decodable {
             let family: String
             let category: String?
-            let fonts: [String: Ignored]?
+            let stroke: String?
+            let classifications: [String]?
+            let fonts: [String: Metrics]?
+            let axes: [Axis]?
             let designers: [String]?
             let popularity: Int?
             let trending: Int?
@@ -20,7 +23,16 @@ enum GoogleFonts {
             let size: Int?
         }
 
-        struct Ignored: Decodable {}
+        struct Metrics: Decodable {
+            let thickness: Int?
+            let width: Int?
+        }
+
+        struct Axis: Decodable {
+            let tag: String
+            let min: Double
+            let max: Double
+        }
     }
 
     private static var catalogCache: URL { Paths.caches.appendingPathComponent("google-metadata.json") }
@@ -64,6 +76,11 @@ enum GoogleFonts {
             item.trending = f.trending ?? .max
             item.dateAdded = f.dateAdded ?? ""
             item.byteSize = f.size ?? 0
+            let metrics = f.fonts?[defaultVariant(variants)]
+            item.traits = .google(name: f.family, category: item.category, stroke: f.stroke,
+                                  classifications: f.classifications ?? [], variants: variants,
+                                  axes: (f.axes ?? []).map { ($0.tag, $0.min, $0.max) },
+                                  thickness: metrics?.thickness, width: metrics?.width)
             return item
         }
     }

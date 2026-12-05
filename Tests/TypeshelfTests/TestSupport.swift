@@ -39,6 +39,8 @@ extension FontItem {
         item.popularity = popularity
         item.trending = trending
         item.dateAdded = dateAdded
+        item.traits = .google(name: name, category: category, stroke: nil, classifications: [],
+                              variants: [], axes: [], thickness: nil, width: nil)
         return item
     }
 }
