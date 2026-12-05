@@ -9,7 +9,10 @@ swift build                        # quick compile check
 swift test                         # unit tests (Swift Testing, Tests/TypeshelfTests)
 ./scripts/build-app.sh             # release build → build/Typeshelf.app (ad-hoc signed, icon generated)
 ./scripts/build-app.sh --install   # also replaces /Applications/Typeshelf.app
+swift format lint -r Sources Tests # advisory style check (config in .swift-format)
 ```
+
+CI (`.github/workflows`): **Tests** builds with `-warnings-as-errors` and runs `swift test`. It's a required check on `main`, so keep the build warning-free. **Swift format** posts advisory swift-format annotations on changed files and never fails. CodeQL (GitHub default setup) scans Swift on every PR.
 
 Quit the running app (`pkill -x Typeshelf`) before installing over it.
 
