@@ -1,0 +1,26 @@
+name: Swift format
+
+# Advisory only: reports swift-format findings for the Swift files a PR touches
+# as inline annotations. It never fails the build, because the existing code
+# uses a compact one-line style that swift-format's pretty-printer flags.
+on:
+  pull_request:
+    paths: ['**.swift', '.swift-format']
+
+jobs:
+  swift-format:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Lint changed Swift files
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          echo "::add-matcher::.github/swift-format-matcher.json"
+          files=$(git diff --name-only --diff-filter=AMR "origin/$BASE_REF...HEAD" -- '*.swift')
+          if [ -z "$files" ]; then echo "No Swift files changed."; exit 0; fi
+          # Without --strict, findings are warnings and exit 0; a bad config or
+          # unparseable file still exits non-zero and fails the job.
+          echo "$files" | xargs swift format lint --parallel
