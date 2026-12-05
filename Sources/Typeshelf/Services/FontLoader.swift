@@ -48,6 +48,10 @@ enum FontLoader {
     }
 }
 
+/// NSImage isn't Sendable in pre-macOS 26 SDKs. Preview images are never mutated
+/// after loading, so handing them between tasks is safe.
+private struct SendableImage: @unchecked Sendable { let image: NSImage }
+
 /// Small in-memory caches so scrolling back through lists doesn't refetch.
 @MainActor
 final class PreviewCache {
@@ -56,7 +60,7 @@ final class PreviewCache {
     private var descriptors: [String: CTFontDescriptor] = [:]
     private var images: [URL: NSImage] = [:]
     private var inflight: [String: Task<CTFontDescriptor?, Never>] = [:]
-    private var imageInflight: [URL: Task<NSImage?, Never>] = [:]
+    private var imageInflight: [URL: Task<SendableImage?, Never>] = [:]
 
     func descriptor(key: String, load: @escaping @Sendable () async -> CTFontDescriptor?) async -> CTFontDescriptor? {
         if let d = descriptors[key] { return d }
@@ -74,10 +78,11 @@ final class PreviewCache {
 
     func image(url: URL, load: @escaping @Sendable () async -> NSImage?) async -> NSImage? {
         if let i = images[url] { return i }
-        if let t = imageInflight[url] { return await t.value }
-        let task = Task { await load() }
+        if let t = imageInflight[url] { return await t.value?.image }
+        // Detached so the non-Sendable result is wrapped before it crosses to the main actor.
+        let task = Task.detached { await load().map { SendableImage(image: $0) } }
         imageInflight[url] = task
-        let img = await task.value
+        let img = await task.value?.image
         imageInflight[url] = nil
         if let img {
             if images.count > 400 { images.removeAll(keepingCapacity: true) }
