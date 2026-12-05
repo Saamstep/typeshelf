@@ -47,7 +47,7 @@ struct ExportBackupSheet: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        @Bindable var backup = model.backup
+        let backup = model.backup
         if let summary = backup.exportSummary {
             VStack(alignment: .leading, spacing: 16) {
                 SheetHeader(symbol: "externaldrive.badge.plus", title: "Export Fonts Backup",
@@ -72,32 +72,14 @@ struct ExportBackupSheet: View {
                         .padding(4)
                     }
 
-                    Picker("Contents", selection: $backup.exportIncludesFiles) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Include font files")
-                            Text("Complete. Restores everything, even offline. \(ByteCountFormatter.string(fromByteCount: Int64(summary.withFiles.payloadBytes), countStyle: .file)) before compression.")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .tag(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("List only")
-                            Text("Small. Fonts from Google Fonts, Dafont and Fontshare are downloaded again when you import.")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .tag(false)
-                    }
-                    .pickerStyle(.radioGroup)
-                    .labelsHidden()
+                    Text("The backup saves font names, not font files, so it stays small. Fonts are downloaded again when you import.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                    if backup.exportIncludesFiles, summary.dafontFamilies > 0 {
+                    if summary.otherFamilies > 0 {
                         Callout(symbol: "exclamationmark.triangle.fill", tint: .orange,
-                                text: "Many Dafont fonts are free for personal use only. Keep this backup for yourself and don’t share it.")
-                    }
-                    if !backup.exportIncludesFiles, summary.otherFamilies > 0 {
-                        Callout(symbol: "info.circle.fill", tint: .blue,
-                                text: "\(summary.otherFamilies) famil\(summary.otherFamilies == 1 ? "y wasn’t" : "ies weren’t") installed by Typeshelf. A list-only backup names them but can’t restore them.")
+                                text: "\(summary.otherFamilies) famil\(summary.otherFamilies == 1 ? "y wasn’t" : "ies weren’t") installed by Typeshelf and can’t be downloaded. The backup lists \(summary.otherFamilies == 1 ? "it" : "them"), but you’ll need to copy \(summary.otherFamilies == 1 ? "it" : "them") over yourself.")
                     }
                 }
 
@@ -156,10 +138,8 @@ struct ImportBackupSheet: View {
     }
 
     private func subtitle(_ session: BackupModel.ImportSession) -> String {
-        let m = session.manifest
-        let date = m.createdAt.formatted(date: .abbreviated, time: .shortened)
-        let kind = m.includesFiles ? "includes font files" : "list only"
-        return "\(session.fileName) · \(date) · \(kind)"
+        let date = session.manifest.createdAt.formatted(date: .abbreviated, time: .shortened)
+        return "\(session.fileName) · \(date)"
     }
 
     @ViewBuilder
@@ -291,7 +271,6 @@ private struct ActionLabel: View {
     private var text: String {
         switch action {
         case .alreadyInstalled: "Already installed"
-        case let .installFiles(files): "Will install \(files.count) file\(files.count == 1 ? "" : "s") from the backup"
         case let .download(source): "Will download from \(source.label)"
         case let .unavailable(reason): reason
         }
@@ -300,7 +279,6 @@ private struct ActionLabel: View {
     private var symbol: String {
         switch action {
         case .alreadyInstalled: "checkmark.circle"
-        case .installFiles: "arrow.down.doc.fill"
         case .download: "icloud.and.arrow.down.fill"
         case .unavailable: "exclamationmark.triangle.fill"
         }
@@ -309,7 +287,6 @@ private struct ActionLabel: View {
     private var tint: Color {
         switch action {
         case .alreadyInstalled: .secondary
-        case .installFiles: .green
         case .download: .blue
         case .unavailable: .orange
         }

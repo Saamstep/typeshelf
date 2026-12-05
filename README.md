@@ -32,4 +32,5 @@ swift test                        # runs the unit tests (offline, uses saved fix
 - Google Fonts installs variable font files when they're available. Turn on "Install static files" in Settings if an app only shows the Regular style.
 - Fontshare (by Indian Type Foundry) fonts are under the ITF Free Font License (free for personal and commercial use) or the SIL Open Font License. The detail pane links to the license. Fontshare installs the static font files.
 - Many Dafont fonts are free for personal use only. The license and any notes bundled with the font appear in the detail pane.
+- Font backups (File › Export Fonts Backup) save font names, not font files. Importing downloads each family again from Google Fonts, Dafont or Fontshare, so one that has since been removed there can’t be restored. Fonts Typeshelf didn’t install are listed, but you have to copy them over yourself.
 - Cached previews live in `~/Library/Caches/Typeshelf`. You can clear them from Settings.

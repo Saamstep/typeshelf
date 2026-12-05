@@ -61,7 +61,7 @@ final class FontLibrary {
     private let activationScope: CTFontManagerScope
 
     /// The defaults are the real locations. Tests and harnesses pass temporary ones, plus
-    /// `.process` scope so restored fonts aren't activated for the whole login session.
+    /// `.process` scope so installed fonts aren't activated for the whole login session.
     init(manifestURL: URL = Paths.support.appendingPathComponent("installed.json"),
          fontsDirectory: URL = Paths.fonts,
          activationScope: CTFontManagerScope = .session) {
@@ -164,45 +164,6 @@ final class FontLibrary {
             n += 1
         }
         return dest
-    }
-
-    // MARK: Restore from a backup
-
-    /// Copies font files (from an unpacked backup) into the fonts folder the same way `install`
-    /// does, except that nothing is ever replaced: a name that's taken gets a numbered name.
-    /// With a `record` source the files are added to the manifest under `id`, so they show up
-    /// as that source; otherwise they show up as Other, like any font Typeshelf didn't install.
-    /// Returns the paths that were written.
-    @discardableResult
-    func restore(files: [URL], id: String, name: String, record source: FontSource?,
-                 rescan shouldRescan: Bool = true) async throws -> [String] {
-        let fm = FileManager.default
-        try fm.createDirectory(at: fontsDirectory, withIntermediateDirectories: true)
-        var placed: [String] = []
-        var failure: Error?
-        for src in files {
-            let dest = uniqueDestination(for: src.lastPathComponent, replacing: [])
-            do {
-                try fm.copyItem(at: src, to: dest)   // fails rather than overwrites if dest exists
-                placed.append(dest.path)
-            } catch {
-                failure = error
-                break
-            }
-        }
-        // Record whatever was copied even if a later file failed, so nothing is left untracked.
-        if let source, !placed.isEmpty {
-            let existing = records[id]
-            records[id] = Record(id: id, name: existing?.name ?? name, source: source,
-                                 files: (existing?.files ?? []) + placed, installedAt: existing?.installedAt ?? Date())
-            save()
-        }
-        if !placed.isEmpty {
-            CTFontManagerRegisterFontURLs(placed.map { URL(fileURLWithPath: $0) } as CFArray, activationScope, true, nil)
-        }
-        if shouldRescan { await rescan() }
-        if let failure { throw failure }
-        return placed
     }
 
     // MARK: Remove
