@@ -6,6 +6,7 @@ struct ContentView: View {
     var body: some View {
         @Bindable var model = model
         @Bindable var library = model.library
+        @Bindable var projects = model.projects
         NavigationSplitView {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 240)
@@ -16,6 +17,7 @@ struct ContentView: View {
                 case .dafont: DafontBrowseView()
                 case .fontshare: FontshareBrowseView()
                 case .installed: InstalledView()
+                case let .project(id): ProjectBoardView(projectID: id).id(id)
                 }
             }
             .navigationSplitViewColumnWidth(min: 400, ideal: 540)
@@ -26,16 +28,39 @@ struct ContentView: View {
         .task { await model.library.rescan() }
         .backupPresenter()
         .alert("Something went wrong",
-               isPresented: Binding(get: { library.lastError != nil }, set: { if !$0 { library.lastError = nil } })) {
-            Button("OK") { library.lastError = nil }
+               isPresented: Binding(get: { library.lastError != nil || projects.lastError != nil },
+                                    set: { if !$0 { library.lastError = nil; projects.lastError = nil } })) {
+            Button("OK") {}
         } message: {
-            Text(library.lastError ?? "")
+            Text([library.lastError, projects.lastError].compactMap { $0 }.joined(separator: "\n\n"))
+        }
+        .alert(promptTitle,
+               isPresented: Binding(get: { model.projectPrompt != nil }, set: { if !$0 { model.projectPrompt = nil } }),
+               presenting: model.projectPrompt) { prompt in
+            TextField("Name", text: $model.projectPromptName)
+            Button(prompt.confirmLabel) { model.confirmProjectPrompt(prompt) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var promptTitle: String {
+        if case .rename = model.projectPrompt { return "Rename Project" }
+        return "New Project"
+    }
+}
+
+private extension ProjectPrompt {
+    var confirmLabel: String {
+        switch self {
+        case .new: "Create"
+        case .rename: "Rename"
         }
     }
 }
 
 struct Sidebar: View {
     @Environment(AppModel.self) private var model
+    @State private var pendingDeletion: FontProject?
 
     var body: some View {
         @Bindable var model = model
@@ -50,8 +75,36 @@ struct Sidebar: View {
                     .badge(model.library.installed.count)
                     .tag(SidebarSection.installed)
             }
+            Section {
+                ForEach(model.projects.all) { project in
+                    Label(project.name, systemImage: "square.grid.2x2")
+                        .badge(project.fontCount)
+                        .tag(SidebarSection.project(project.id))
+                        .contextMenu {
+                            Button("Rename…") { model.promptRenameProject(project.id) }
+                            Button("Delete…", role: .destructive) { pendingDeletion = project }
+                        }
+                }
+            } header: {
+                HStack {
+                    Text("Projects")
+                    Spacer()
+                    Button { model.promptNewProject() } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless)
+                        .help("New Project")
+                        .accessibilityLabel("New Project")
+                }
+            }
         }
         .listStyle(.sidebar)
+        .confirmationDialog("Delete \(pendingDeletion?.name ?? "project")?",
+                            isPresented: Binding(get: { pendingDeletion != nil },
+                                                 set: { if !$0 { pendingDeletion = nil } }),
+                            presenting: pendingDeletion) { project in
+            Button("Delete Project", role: .destructive) { model.deleteProject(project.id) }
+        } message: { _ in
+            Text("Only the board is deleted. No installed fonts are removed.")
+        }
     }
 }
 

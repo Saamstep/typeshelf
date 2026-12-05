@@ -191,5 +191,6 @@ struct FontRow: View {
         }
         .padding(.vertical, 6)
         .contentShape(Rectangle())
+        .contextMenu { AddToProjectMenu(items: [item], model: model) }
     }
 }

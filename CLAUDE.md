@@ -16,7 +16,7 @@ CI (`.github/workflows`): **Tests** builds with `-warnings-as-errors` and runs `
 
 Quit the running app (`pkill -x Typeshelf`) before installing over it.
 
-Tests use `@testable import Typeshelf` (SwiftPM can test the executable target). They load fixtures from `Tests/TypeshelfTests/Fixtures` with `Bundle.module` and must never touch the network, the real `~/Library/Fonts`, or the real manifest and caches. Pass a temp directory to `FontLibrary(manifestURL:fontsDirectory:)` / `FontLibrary.scan(_:owners:)`, and replace `DafontBrowser.fetchPage` to fake listing pages. Parsing and selection rules live in pure functions so they can be tested: `GoogleFonts.parseCatalog`, `GoogleFonts.downloadFiles(from:preferStatic:)`, `Dafont.parse`, `Dafont.fontSubpaths`. When you change one of the scraped formats, update its fixture too.
+Tests use `@testable import Typeshelf` (SwiftPM can test the executable target). They load fixtures from `Tests/TypeshelfTests/Fixtures` with `Bundle.module` and must never touch the network, the real `~/Library/Fonts`, or the real manifest, projects file and caches. Pass a temp directory to `FontLibrary(manifestURL:fontsDirectory:)` / `FontLibrary.scan(_:owners:)` / `ProjectStore(fileURL:)`, and replace `DafontBrowser.fetchPage` to fake listing pages. Parsing and selection rules live in pure functions so they can be tested: `GoogleFonts.parseCatalog`, `GoogleFonts.downloadFiles(from:preferStatic:)`, `Dafont.parse`, `Dafont.fontSubpaths`. When you change one of the scraped formats, update its fixture too.
 
 ## Layout
 
@@ -24,9 +24,10 @@ Tests use `@testable import Typeshelf` (SwiftPM can test the executable target).
 - `AppModel.swift`: `AppModel` (sidebar section, selection, preview text and size persisted to UserDefaults), `GoogleBrowser` and `FontshareBrowser` (whole catalog in memory, filtered and sorted locally), `DafontBrowser` (paged listings, infinite scroll, a `generation` counter to drop stale page loads).
 - `Services/GoogleFonts.swift`, `Services/Dafont.swift`, `Services/Fontshare.swift`: networking and parsing for each source.
 - `Services/FontLibrary.swift`: installs, removes and keeps the manifest. It also scans `~/Library/Fonts`.
+- `Services/ProjectStore.swift`: projects (font mood boards): `FontProject`, `ProjectEntry`, `ProjectFont` and the store that saves them. Grouping, ordering and naming rules are pure functions on `FontProject`.
 - `Services/Backup.swift`: the `.typeshelf` backup format (versioned `backup.json`, optionally with `files/`), validation and restore planning as pure functions, plus `BackupArchive` for zip I/O through `/usr/bin/ditto`. `BackupModel.swift` and `Views/BackupViews.swift` run export and import.
 - `Services/FontLoader.swift`: CoreText descriptor helpers, `FontFace`, and `PreviewCache` (in-memory cache that also de-duplicates in-flight requests).
-- `Views/`: one file per area (browse lists, previews and the install button, detail panes, installed list, settings).
+- `Views/`: one file per area (browse lists, previews and the install button, detail panes, installed list, project boards, settings).
 - `FontFilter.swift`: pure filter logic: `FontFilter`/`FontTraits` (type and style; `FontTraits.google` and `FontTraits.fontshare` map each catalog's metadata, and Fontshare monospace comes from tags because it has no such category), `DafontMapping` (types and themes to Dafont lists), and `KeywordSearchParser`.
 - `Services/SmartSearch.swift`: natural-language search. It uses on-device Foundation Models (macOS 26+, behind `#if canImport` and `#available`) and falls back to `KeywordSearchParser`. The model only picks types, a theme and a summary. Explicit words always win, because the small model over-constrains.
 
@@ -36,6 +37,11 @@ Tests use `@testable import Typeshelf` (SwiftPM can test the executable target).
 - **Removing moves files to the Trash** (`FileManager.trashItem`). It never deletes them outright.
 - **Manifest** at `~/Library/Application Support/Typeshelf/installed.json` maps `FontItem.id` (`google:<family>` / `dafont:<key>` / `fontshare:<slug>`) to the file paths that were installed. Fonts in `~/Library/Fonts` that aren't in the manifest show up as source `.other`.
 - **Family names are normalized** (trimmed, case-insensitive) when grouping installed fonts, because real fonts have stray trailing spaces. Use `InstalledFamily.matches(_:)` when comparing names.
+- **Projects never install anything.** They're saved to `~/Library/Application Support/Typeshelf/projects.json`, and deleting a project or a card only changes that file. An unreadable file is moved aside, never overwritten.
+  - Each entry keeps its own copy of the font (`ProjectFont`), because Dafont has no catalog to look it up in later. `AppModel.liveItem(for:)` prefers a loaded catalog's item. A new `FontItem` field that previewing or installing needs must be added to `ProjectFont` too, and decoded with `decodeIfPresent`.
+  - A font can be on a board more than once, so entries have their own ids. On a board, `AppModel.selectedID` is an entry id.
+  - Fonts added from the Installed list are `.other` items, previewed from the installed family's files. They have no Install button.
+  - Purpose and name fields save when editing ends, not per keystroke, because saving a purpose regroups the board. Keep one grid per purpose group: a single lazy grid with sections shows stale cards after regrouping.
 - **Dark mode is the default** (`@AppStorage("appearance")`, applied with `NSApp.appearance`). Any new UI must look right in both themes.
 - **Restoring a backup never overwrites.** `FontLibrary.restore(files:…)` gives clashing names a number and records files under the backup's `FontItem.id`. `FontLibrary(manifestURL:fontsDirectory:activationScope:)` takes temporary locations and `.process` scope so harnesses don't touch the real fonts.
 - **Previews never install anything.** Dafont detail previews download the zip into `~/Library/Caches/Typeshelf/dafont/<key>/` and load the fonts from there with CoreText. Fontshare previews download single styles into `~/Library/Caches/Typeshelf/fontshare/<slug>/styles/`.

@@ -40,7 +40,9 @@ struct TypeshelfApp: App {
         }
         .windowToolbarStyle(.unified)
         .commands {
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) {
+                Button("New Project…") { model.promptNewProject() }.keyboardShortcut("n")
+            }
             CommandGroup(replacing: .importExport) {
                 Button("Export Fonts Backup…") { Task { await model.backup.beginExport(library: model.library) } }
                     .keyboardShortcut("e", modifiers: [.command, .shift])
