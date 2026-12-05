@@ -9,10 +9,13 @@ swift build                        # quick compile check
 swift test                         # unit tests (Swift Testing, Tests/TypeshelfTests)
 ./scripts/build-app.sh             # release build → build/Typeshelf.app (ad-hoc signed, icon generated)
 ./scripts/build-app.sh --install   # also replaces /Applications/Typeshelf.app
+VERSION=1.5.0 UNIVERSAL=1 ./scripts/build-app.sh && ./scripts/package-release.sh 1.5.0   # release zip → build/release
 swift format lint -r Sources Tests # advisory style check (config in .swift-format)
 ```
 
 CI (`.github/workflows`): **Tests** builds with `-warnings-as-errors` and runs `swift test`. It's a required check on `main`, so keep the build warning-free. CI runs on `macos-26` (Xcode 26), whose SDK can warn where a newer local SDK doesn't (e.g. `NSImage` isn't `Sendable` there). **Swift format** posts advisory swift-format annotations on changed files and never fails. CodeQL (GitHub default setup) scans Swift on every PR.
+
+**Releasing:** push an annotated `vX.Y.Z` tag on a `main` commit. **Release** (`release.yml`) builds the universal app, checks it, and publishes the zip and SHA-256 (hyphenated versions are prereleases). It can also be started by hand with a tag, but only for tags that have `scripts/package-release.sh` (after v1.4.0). On pull requests that touch the release scripts it only does a dry run. Builds are ad-hoc signed, not notarized. Keep local paths out of the app: `build-app.sh` strips debug symbols and `package-release.sh` fails on any `/Users/` string.
 
 Quit the running app (`pkill -x Typeshelf`) before installing over it.
 

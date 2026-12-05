@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and release, e.g. v1.5.0
+        required: true
+        type: string
+  # Dry run: builds and packages, publishes nothing.
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/build-app.sh
+      - scripts/package-release.sh
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-26
+    env:
+      # Only ever read as "$TAG" in scripts, never interpolated into them.
+      TAG: ${{ inputs.tag || (github.event_name == 'push' && github.ref_name) || 'v0.0.0-dryrun' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.ref }}
+          # The build number is the commit count, which needs the history.
+          fetch-depth: 0
+      - name: Check the tag name
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+            echo "::error::Tags must look like v1.2.3 or v1.2.3-pre"
+            exit 1
+          }
+      - name: Swift version
+        run: swift --version
+      - name: Build universal app
+        run: VERSION="${TAG#v}" BUILD_NUMBER="$(git rev-list --count HEAD)" UNIVERSAL=1 ./scripts/build-app.sh
+      - name: Package
+        run: ./scripts/package-release.sh "${TAG#v}"
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" build/release/* --clobber
+            exit
+          fi
+          flags=()
+          # A hyphen (v1.2.0-pre, v2.0.0-rc.1) means a prerelease.
+          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+          notes="Requires macOS 14 or later (Apple silicon or Intel).
+
+          The app is ad-hoc signed and not notarized, so macOS blocks it the first time. Try to open it, then go to System Settings > Privacy & Security and click Open Anyway."
+          gh release create "$TAG" build/release/* --verify-tag \
+            --title "Typeshelf ${TAG#v}" --notes "$notes" --generate-notes ${flags[@]+"${flags[@]}"}
