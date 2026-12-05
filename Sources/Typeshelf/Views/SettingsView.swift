@@ -25,6 +25,17 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
+            Section {
+                LabeledContent("Installed fonts") {
+                    HStack { BackupMenuItems() }
+                }
+            } header: {
+                Text("Backup")
+            } footer: {
+                Text("Move your fonts to another Mac: export a backup here, then import it there.")
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Storage") {
                 LabeledContent("Fonts folder") {
                     Button("Open ~/Library/Fonts") { NSWorkspace.shared.open(Paths.fonts) }

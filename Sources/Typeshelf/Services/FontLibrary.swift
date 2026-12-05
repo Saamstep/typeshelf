@@ -39,13 +39,17 @@ final class FontLibrary {
     var lastError: String?
 
     private let manifestURL: URL
-    private let fontsDirectory: URL
+    let fontsDirectory: URL
+    private let activationScope: CTFontManagerScope
 
-    /// The defaults are the real locations; tests pass temporary ones.
+    /// The defaults are the real locations. Tests and harnesses pass temporary ones, plus
+    /// `.process` scope so restored fonts aren't activated for the whole login session.
     init(manifestURL: URL = Paths.support.appendingPathComponent("installed.json"),
-         fontsDirectory: URL = Paths.fonts) {
+         fontsDirectory: URL = Paths.fonts,
+         activationScope: CTFontManagerScope = .session) {
         self.manifestURL = manifestURL
         self.fontsDirectory = fontsDirectory
+        self.activationScope = activationScope
         if let data = try? Data(contentsOf: manifestURL),
            let list = try? JSONDecoder().decode([Record].self, from: data) {
             records = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -75,6 +79,16 @@ final class FontLibrary {
     // MARK: Install
 
     func install(_ item: FontItem, preferStatic: Bool) async {
+        do {
+            try await installOrThrow(item, preferStatic: preferStatic)
+        } catch {
+            lastError = "Couldn’t install \(item.name): \(error.localizedDescription)"
+        }
+    }
+
+    /// Downloads and installs `item`, throwing instead of setting `lastError`. Pass
+    /// `rescan: false` when installing several in a row and call `rescan()` once at the end.
+    func installOrThrow(_ item: FontItem, preferStatic: Bool, rescan shouldRescan: Bool = true) async throws {
         guard !busy.contains(item.id) else { return }
         busy.insert(item.id)
         defer { busy.remove(item.id) }
@@ -112,10 +126,8 @@ final class FontLibrary {
             save()
             // Activate immediately for apps that are already running; the files in ~/Library/Fonts
             // are picked up automatically on every login regardless.
-            CTFontManagerRegisterFontURLs(placed.map { URL(fileURLWithPath: $0) } as CFArray, .session, true, nil)
-            await rescan()
-        } catch {
-            lastError = "Couldn’t install \(item.name): \(error.localizedDescription)"
+            CTFontManagerRegisterFontURLs(placed.map { URL(fileURLWithPath: $0) } as CFArray, activationScope, true, nil)
+            if shouldRescan { await rescan() }
         }
     }
 
@@ -130,6 +142,45 @@ final class FontLibrary {
             n += 1
         }
         return dest
+    }
+
+    // MARK: Restore from a backup
+
+    /// Copies font files (from an unpacked backup) into the fonts folder the same way `install`
+    /// does, except that nothing is ever replaced: a name that's taken gets a numbered name.
+    /// With a `record` source the files are added to the manifest under `id`, so they show up
+    /// as that source; otherwise they show up as Other, like any font Typeshelf didn't install.
+    /// Returns the paths that were written.
+    @discardableResult
+    func restore(files: [URL], id: String, name: String, record source: FontSource?,
+                 rescan shouldRescan: Bool = true) async throws -> [String] {
+        let fm = FileManager.default
+        try fm.createDirectory(at: fontsDirectory, withIntermediateDirectories: true)
+        var placed: [String] = []
+        var failure: Error?
+        for src in files {
+            let dest = uniqueDestination(for: src.lastPathComponent, replacing: [])
+            do {
+                try fm.copyItem(at: src, to: dest)   // fails rather than overwrites if dest exists
+                placed.append(dest.path)
+            } catch {
+                failure = error
+                break
+            }
+        }
+        // Record whatever was copied even if a later file failed, so nothing is left untracked.
+        if let source, !placed.isEmpty {
+            let existing = records[id]
+            records[id] = Record(id: id, name: existing?.name ?? name, source: source,
+                                 files: (existing?.files ?? []) + placed, installedAt: existing?.installedAt ?? Date())
+            save()
+        }
+        if !placed.isEmpty {
+            CTFontManagerRegisterFontURLs(placed.map { URL(fileURLWithPath: $0) } as CFArray, activationScope, true, nil)
+        }
+        if shouldRescan { await rescan() }
+        if let failure { throw failure }
+        return placed
     }
 
     // MARK: Remove
@@ -148,7 +199,7 @@ final class FontLibrary {
         let fm = FileManager.default
         var failed: [String] = []
         let unique = Array(Set(urls))
-        CTFontManagerUnregisterFontURLs(unique as CFArray, .session, nil)
+        CTFontManagerUnregisterFontURLs(unique as CFArray, activationScope, nil)
         for url in unique where fm.fileExists(atPath: url.path) {
             do { try fm.trashItem(at: url, resultingItemURL: nil) }
             catch { failed.append(url.lastPathComponent) }
