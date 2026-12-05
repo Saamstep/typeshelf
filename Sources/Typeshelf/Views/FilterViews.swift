@@ -6,44 +6,72 @@ struct GoogleFilterBar: View {
 
     var body: some View {
         @Bindable var google = model.google
+        CatalogFilterBar(kinds: FontKind.allCases, filter: $google.filter, interpretation: $google.interpretation,
+                         catalog: google.all) { plan in
+            model.selectedID = nil
+            google.apply(plan)
+        }
+    }
+}
+
+/// The same bar for Fontshare. Fontshare has no symbol fonts, so that chip is left out.
+struct FontshareFilterBar: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var fontshare = model.fontshare
+        CatalogFilterBar(kinds: FontKind.allCases.filter { $0 != .symbols }, filter: $fontshare.filter,
+                         interpretation: $fontshare.interpretation, catalog: fontshare.all) { plan in
+            model.selectedID = nil
+            fontshare.apply(plan)
+        }
+    }
+}
+
+/// Filter bar for sources whose whole catalog is filtered locally (Google Fonts, Fontshare).
+struct CatalogFilterBar: View {
+    let kinds: [FontKind]
+    @Binding var filter: FontFilter
+    @Binding var interpretation: SearchPlan?
+    let catalog: [FontItem]
+    let apply: (SearchPlan) -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 6) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 5) {
-                        ForEach(FontKind.allCases) { kind in
-                            KindChip(kind: kind, isOn: google.filter.kinds.contains(kind)) {
-                                if google.filter.kinds.contains(kind) { google.filter.kinds.remove(kind) }
-                                else { google.filter.kinds.insert(kind) }
+                        ForEach(kinds) { kind in
+                            KindChip(kind: kind, isOn: filter.kinds.contains(kind)) {
+                                if filter.kinds.contains(kind) { filter.kinds.remove(kind) }
+                                else { filter.kinds.insert(kind) }
                             }
                         }
                     }
                 }
-                StyleMenu(filter: $google.filter)
-                SmartSearchButton(catalog: google.all) { plan in
-                    model.selectedID = nil
-                    google.apply(plan)
-                }
-                if !google.filter.isEmpty || google.interpretation != nil {
+                StyleMenu(filter: $filter)
+                SmartSearchButton(catalog: catalog, apply: apply)
+                if !filter.isEmpty || interpretation != nil {
                     Button("Clear") {
-                        google.filter = FontFilter()
-                        google.interpretation = nil
+                        filter = FontFilter()
+                        interpretation = nil
                     }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
                     .help("Remove all filters")
                 }
             }
-            if !google.filter.styleFacets.isEmpty {
+            if !filter.styleFacets.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 5) {
-                        ForEach(google.filter.styleFacets, id: \.self) { facet in
-                            FacetChip(label: facet.label) { google.filter = google.filter.removing(facet) }
+                        ForEach(filter.styleFacets, id: \.self) { facet in
+                            FacetChip(label: facet.label) { filter = filter.removing(facet) }
                         }
                     }
                 }
             }
-            if let plan = google.interpretation {
-                InterpretationLine(plan: plan) { google.interpretation = nil }
+            if let plan = interpretation {
+                InterpretationLine(plan: plan) { interpretation = nil }
             }
         }
         .padding(.horizontal, 14)
