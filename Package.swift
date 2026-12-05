@@ -8,7 +8,13 @@ let package = Package(
         .executableTarget(
             name: "Typeshelf",
             path: "Sources/Typeshelf"
-        )
+        ),
+        .testTarget(
+            name: "TypeshelfTests",
+            dependencies: ["Typeshelf"],
+            path: "Tests/TypeshelfTests",
+            resources: [.copy("Fixtures")]
+        ),
     ],
     swiftLanguageModes: [.v5]
 )

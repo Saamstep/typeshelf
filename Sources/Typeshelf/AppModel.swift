@@ -94,12 +94,16 @@ final class GoogleBrowser {
     func load(force: Bool = false) async {
         state = .loading
         do {
-            all = try await GoogleFonts.catalog(forceRefresh: force)
-            byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            setCatalog(try await GoogleFonts.catalog(forceRefresh: force))
             state = .loaded
         } catch {
             state = .failed(error.localizedDescription)
         }
+    }
+
+    func setCatalog(_ items: [FontItem]) {
+        all = items
+        byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     }
 }
 
@@ -116,6 +120,14 @@ final class DafontBrowser {
     /// The last natural-language interpretation, shown under the filter bar until dismissed.
     var interpretation: SearchPlan?
     private var generation = 0
+
+    /// Loads one listing page. Replaceable so tests can run without the network.
+    @ObservationIgnored
+    var fetchPage: (DafontListing, Int) async throws -> Dafont.Page = { listing, page in
+        // Dafont renders preview images server-side from a template; we fetch with a fixed
+        // sample and swap the text per-row later, so changing preview text doesn't reload lists.
+        try await Dafont.fetch(listing, page: page, previewText: "Preview")
+    }
 
     var hasMore: Bool { page < lastPage }
 
@@ -143,9 +155,7 @@ final class DafontBrowser {
         let gen = generation
         state = .loading
         do {
-            // Dafont renders preview images server-side from a template; we fetch with a fixed
-            // sample and swap the text per-row later, so changing preview text doesn't reload lists.
-            let result = try await Dafont.fetch(listing, page: page + 1, previewText: "Preview")
+            let result = try await fetchPage(listing, page + 1)
             guard gen == generation else { return }
             page += 1
             lastPage = max(result.lastPage, page)

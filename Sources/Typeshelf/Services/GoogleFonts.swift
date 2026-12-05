@@ -58,6 +58,11 @@ enum GoogleFonts {
                 data = cached
             }
         }
+        return try parseCatalog(data)
+    }
+
+    /// Decodes the `metadata/fonts` response (with or without the XSSI prefix) into font items.
+    static func parseCatalog(_ data: Data) throws -> [FontItem] {
         let meta = try JSONDecoder().decode(Metadata.self, from: stripXSSIPrefix(data))
         return meta.familyMetadataList.map { f in
             let variants = sortVariants(Array((f.fonts ?? [:]).keys))
@@ -177,10 +182,23 @@ enum GoogleFonts {
 
     // MARK: Download
 
-    private struct DownloadList: Decodable {
+    struct DownloadList: Decodable {
         let manifest: Manifest
         struct Manifest: Decodable { let fileRefs: [FileRef] }
-        struct FileRef: Decodable { let filename: String; let url: URL }
+        struct FileRef: Decodable, Equatable { let filename: String; let url: URL }
+    }
+
+    /// Picks the font files to install from a `download/list` response: variable files unless
+    /// `preferStatic` is set (falling back to whichever kind exists). Empty if there are none.
+    static func downloadFiles(from data: Data, preferStatic: Bool) throws -> [DownloadList.FileRef] {
+        let list = try JSONDecoder().decode(DownloadList.self, from: stripXSSIPrefix(data))
+        let all = list.manifest.fileRefs.filter {
+            Paths.fontExtensions.contains(($0.filename as NSString).pathExtension.lowercased())
+        }
+        let statics = all.filter { $0.filename.hasPrefix("static/") }
+        let variable = all.filter { !$0.filename.hasPrefix("static/") }
+        return if preferStatic, !statics.isEmpty { statics }
+            else if !variable.isEmpty { variable } else { statics }
     }
 
     /// Downloads the installable font files for a family into `directory`.
@@ -188,14 +206,7 @@ enum GoogleFonts {
         var comps = URLComponents(string: "https://fonts.google.com/download/list")!
         comps.queryItems = [URLQueryItem(name: "family", value: family)]
         let data = try await HTTP.data(comps.url!, cachePolicy: .reloadIgnoringLocalCacheData)
-        let list = try JSONDecoder().decode(DownloadList.self, from: stripXSSIPrefix(data))
-        let all = list.manifest.fileRefs.filter {
-            Paths.fontExtensions.contains(($0.filename as NSString).pathExtension.lowercased())
-        }
-        let statics = all.filter { $0.filename.hasPrefix("static/") }
-        let variable = all.filter { !$0.filename.hasPrefix("static/") }
-        let chosen: [DownloadList.FileRef] = if preferStatic, !statics.isEmpty { statics }
-            else if !variable.isEmpty { variable } else { statics }
+        let chosen = try downloadFiles(from: data, preferStatic: preferStatic)
         guard !chosen.isEmpty else { throw CocoaError(.fileNoSuchFile) }
 
         return try await withThrowingTaskGroup(of: URL.self) { group in
