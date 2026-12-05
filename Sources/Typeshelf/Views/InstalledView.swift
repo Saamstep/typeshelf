@@ -75,6 +75,13 @@ struct InstalledView: View {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }
                 .help("Rescan ~/Library/Fonts")
+
+                Menu {
+                    BackupMenuItems()
+                } label: {
+                    Label("Backup", systemImage: "externaldrive")
+                }
+                .help("Back up or restore your installed fonts")
             }
         }
         .navigationTitle("Installed")

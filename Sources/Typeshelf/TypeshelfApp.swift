@@ -43,6 +43,12 @@ struct TypeshelfApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Project…") { model.promptNewProject() }.keyboardShortcut("n")
             }
+            CommandGroup(replacing: .importExport) {
+                Button("Export Fonts Backup…") { Task { await model.backup.beginExport(library: model.library) } }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                Button("Import Fonts Backup…") { Task { await model.backup.beginImport(library: model.library) } }
+                    .keyboardShortcut("i", modifiers: [.command, .shift])
+            }
             CommandMenu("Fonts") {
                 Button("Browse Google Fonts") { model.section = .google }.keyboardShortcut("1")
                 Button("Browse Dafont") { model.section = .dafont }.keyboardShortcut("2")

@@ -49,6 +49,7 @@ final class AppModel {
     let google = GoogleBrowser()
     let dafont = DafontBrowser()
     let fontshare = FontshareBrowser()
+    let backup = BackupModel()
     let projects = ProjectStore()
 
     var projectPrompt: ProjectPrompt?
