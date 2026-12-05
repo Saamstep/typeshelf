@@ -63,12 +63,14 @@ final class GoogleBrowser {
     private(set) var byID: [String: FontItem] = [:]
     private(set) var state: LoadState = .idle
     var query = ""
-    var category: String? = nil
+    var filter = FontFilter()
+    /// The last natural-language interpretation, shown under the filter bar until dismissed.
+    var interpretation: SearchPlan?
     var sort: GoogleSort = .popular
 
     var results: [FontItem] {
         var list = all
-        if let category { list = list.filter { $0.category == category } }
+        if !filter.isEmpty { list = list.filter(filter.matches) }
         let q = query.trimmingCharacters(in: .whitespaces)
         if !q.isEmpty {
             list = list.filter {
@@ -111,6 +113,8 @@ final class DafontBrowser {
     private(set) var lastPage = 1
     var listing: DafontListing = .topToday
     var query = ""
+    /// The last natural-language interpretation, shown under the filter bar until dismissed.
+    var interpretation: SearchPlan?
     private var generation = 0
 
     var hasMore: Bool { page < lastPage }

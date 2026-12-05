@@ -24,6 +24,8 @@ struct FontItem: Identifiable, Hashable, Sendable {
     var author: String?
     var license: String?
     var styleCount: Int?
+    /// Type/style traits used by `FontFilter` (filled in for Google Fonts).
+    var traits = FontTraits()
 
     // Google Fonts
     var variants: [String] = []
