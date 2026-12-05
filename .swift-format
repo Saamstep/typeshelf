@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "indentation": { "spaces": 4 },
+  "lineLength": 160,
+  "maximumBlankLines": 1,
+  "rules": {
+    "DoNotUseSemicolons": false,
+    "OneVariableDeclarationPerLine": false,
+    "UseLetInEveryBoundCaseVariable": false
+  }
+}

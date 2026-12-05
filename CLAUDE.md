@@ -6,11 +6,17 @@ Native SwiftUI macOS app (macOS 14+) for browsing, previewing, installing and re
 
 ```sh
 swift build                        # quick compile check
+swift test                         # unit tests (Swift Testing, Tests/TypeshelfTests)
 ./scripts/build-app.sh             # release build → build/Typeshelf.app (ad-hoc signed, icon generated)
 ./scripts/build-app.sh --install   # also replaces /Applications/Typeshelf.app
+swift format lint -r Sources Tests # advisory style check (config in .swift-format)
 ```
 
-Quit the running app (`pkill -x Typeshelf`) before installing over it. There is no test target. To check services without the UI, compile `Models.swift` + `Services/*.swift` with a throwaway `main.swift` using `swiftc -swift-version 5`.
+CI (`.github/workflows`): **Tests** builds with `-warnings-as-errors` and runs `swift test`. It's a required check on `main`, so keep the build warning-free. CI runs on `macos-26` (Xcode 26), whose SDK can warn where a newer local SDK doesn't (e.g. `NSImage` isn't `Sendable` there). **Swift format** posts advisory swift-format annotations on changed files and never fails. CodeQL (GitHub default setup) scans Swift on every PR.
+
+Quit the running app (`pkill -x Typeshelf`) before installing over it.
+
+Tests use `@testable import Typeshelf` (SwiftPM can test the executable target). They load fixtures from `Tests/TypeshelfTests/Fixtures` with `Bundle.module` and must never touch the network, the real `~/Library/Fonts`, or the real manifest and caches. Pass a temp directory to `FontLibrary(manifestURL:fontsDirectory:)` / `FontLibrary.scan(_:owners:)`, and replace `DafontBrowser.fetchPage` to fake listing pages. Parsing and selection rules live in pure functions so they can be tested: `GoogleFonts.parseCatalog`, `GoogleFonts.downloadFiles(from:preferStatic:)`, `Dafont.parse`, `Dafont.fontSubpaths`. When you change one of the scraped formats, update its fixture too.
 
 ## Layout
 

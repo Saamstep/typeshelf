@@ -22,6 +22,10 @@ A small native macOS app for browsing, previewing, installing and removing fonts
 
 Requires macOS 14+ and the Xcode command-line tools. No third-party dependencies.
 
+```sh
+swift test                        # runs the unit tests (offline, uses saved fixtures)
+```
+
 ## Notes
 
 - Google Fonts installs variable font files when they're available. Turn on "Install static files" in Settings if an app only shows the Regular style.

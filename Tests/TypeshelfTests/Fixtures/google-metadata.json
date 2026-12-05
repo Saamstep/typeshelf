@@ -1,0 +1,30 @@
+)]}'
+{
+  "axisRegistry": [],
+  "familyMetadataList": [
+    {
+      "family": "Roboto",
+      "category": "Sans Serif",
+      "fonts": {"700i": {}, "400": {}, "100": {}, "400i": {}, "700": {}},
+      "designers": ["Christian Robertson", "Paratype"],
+      "popularity": 1,
+      "trending": 120,
+      "dateAdded": "2013-01-09",
+      "size": 1048576,
+      "unknownField": {"ignored": true}
+    },
+    {
+      "family": "Noto Serif JP",
+      "category": "Serif",
+      "fonts": {"400": {}},
+      "designers": ["Google"],
+      "popularity": 40,
+      "trending": 5,
+      "dateAdded": "2022-03-01",
+      "size": 25000000
+    },
+    {
+      "family": "Bare Minimum"
+    }
+  ]
+}
